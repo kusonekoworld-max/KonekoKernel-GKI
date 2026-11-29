@@ -110,6 +110,8 @@ runs:
             exit 1
           fi
           chmod +x setup.sh
+          # Patch setup.sh to use GitHub instead of self-hosted git server (unreachable from GH Actions)
+          sed -i 's|https://git\.zako\.shirkneko\.top:20004/KazeSU/KazeSU|https://github.com/KazeSU/KazeSU|g' setup.sh
           # Run setup.sh from GKI kernel root - it will clone into KernelSU/ and integrate
           if [ -n "$kazesu_tag" ]; then
             echo "Running setup.sh with tag: $kazesu_tag"
