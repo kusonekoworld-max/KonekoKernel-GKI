@@ -140,6 +140,10 @@ on:
         description: "f2fs/ext4 perf configs — metadata performance"
         type: boolean
         default: true
+      use_erofs:
+        description: "EROFS with LZ4/ZSTD compression — system/vendor partitions"
+        type: boolean
+        default: true
       test_release_notes:
         description: "Render release notes preview only (skip all builds + release)"
         type: boolean
@@ -580,7 +584,7 @@ jobs:
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_NTSYNC=true;  F_PTRACE=true; F_UNICODE=true
             F_BPF=true;    F_PERF=false;    F_KPM=true
-            F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true
+            F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true; F_EROFS=true
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
@@ -590,6 +594,7 @@ jobs:
             F_KPM="${{ inputs.use_kpm }}"
             F_IO_SCHED="${{ inputs.use_io_schedulers }}";  F_ZSWAP_ZSTD="${{ inputs.use_zswap_zstd }}"
             F_UCLAMP="${{ inputs.use_uclamp }}";            F_FS_PERF="${{ inputs.use_fs_perf }}"
+            F_EROFS="${{ inputs.use_erofs }}"
           fi
 
           FEATURES=""
@@ -608,6 +613,7 @@ jobs:
           [ "$F_ZSWAP_ZSTD" = "true" ] && FEATURES="${FEATURES}zswap+zstd+"
           [ "$F_UCLAMP" = "true" ] && FEATURES="${FEATURES}uclamp+"
           [ "$F_FS_PERF" = "true" ] && FEATURES="${FEATURES}FSPerf+"
+          [ "$F_EROFS" = "true" ] && FEATURES="${FEATURES}EROFS+"
           echo "feature_set=${FEATURES%+}" >> "$GITHUB_OUTPUT"
 
       - name: Clone shared source repos once

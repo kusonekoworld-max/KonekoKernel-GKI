@@ -421,6 +421,13 @@ jobs:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
+    - name: Enable EROFS with Compression
+      if: contains(inputs.feature_set, 'EROFS')
+      uses: ./.github/actions/erofs
+      with:
+        version: ${{ inputs.version }}
+        kernel_version: ${{ inputs.kernel_version }}
+
     - name: Setup Misc Configs
       uses: ./.github/actions/misc
 

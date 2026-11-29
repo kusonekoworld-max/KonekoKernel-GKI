@@ -87,6 +87,7 @@ Kernel-based su and root access management for Android.
 | zswap + zstd + zram writeback | Compressed swap cache with zstd (1.5x ratio vs lzo), cold page eviction to storage. | `CONFIG_ZSWAP` / `CONFIG_ZSWAP_COMPRESSOR_DEFAULT_ZSTD` / `CONFIG_ZRAM_WRITEBACK` |
 | uclamp + Energy Model + Sched MC/SMT | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_SCHED_SMT` |
 | f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry, ext4 fast commits for quicker fsync. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_ENCRYPTION` |
+| EROFS Compression | Read-only fs with LZ4/ZSTD compression for system/vendor partitions. | `CONFIG_EROFS_FS_COMPRESSION` / `CONFIG_EROFS_FS_COMPRESSION_LZ4` / `CONFIG_EROFS_FS_COMPRESSION_ZSTD` |
 
 ---
 
