@@ -52,27 +52,31 @@ runs:
           cd "$source_dir/userspace/src"
           # nm.c became a normal libc program in upstream 611f242 ("module:
           # drop shell injection pipeline, call nm directly"): it has main()
-          # and pulls <unistd.h>/<string.h>. The previous build passed
-          # -nostdlib, which removes libc headers entirely and died with
-          #   ./nm.h:4:10: fatal error: 'unistd.h' file not found
-          # blocking every build that resolves NoMount past that commit
-          # (all latest/update-mode runs). Upstream's own CI never passed
-          # -nostdlib and drops --entry=_start now that main() exists, so
-          # mirror it exactly. Works for both the old freestanding pinned
-          # tree and the new libc-based one: for the old tree main() did not
-          # exist, so keep --entry for it via a main() check.
-          if ! grep -qE '^(int|void)[[:space:]]+main[[:space:]]*\(' nm.c; then
+          # and pulls <unistd.h>/<string.h>. The old pinned v2.2.0 (bf1847f)
+          # is freestanding with its own _start and needs -nostdlib
+          # + --entry=_start. The new dev tree has main() and no _start,
+          # so it works with just -ffreestanding (no -nostdlib, no --entry).
+          if grep -qE '^(int|void)[[:space:]]+main[[:space:]]*\(' nm.c; then
+            # new dev tree: has main(), no _start
+            NOSTD64=""
+            NOSTD32=""
+            ENTRY64=""
+            ENTRY32=""
+          else
+            # old pinned v2.2.0: freestanding with own _start
+            NOSTD64="-nostdlib"
+            NOSTD32="-nostdlib"
             ENTRY64="-Wl,--entry=_start"
             ENTRY32="-Wl,--entry=_start"
           fi
           zig cc -target aarch64-linux -Oz -mcmodel=tiny -static -ffreestanding \
             -fno-unwind-tables -fno-ident -Wno-invalid-noreturn \
-            -mllvm -enable-machine-outliner=always ${ENTRY64:-} \
+            -mllvm -enable-machine-outliner=always ${NOSTD64} ${ENTRY64} \
             nm.c -o ../../bin/nm-arm64
           zig cc -target arm-linux -Oz -static -ffreestanding \
             -fno-unwind-tables -fno-ident -Wno-invalid-noreturn \
             -ffunction-sections -fdata-sections -Wl,--gc-sections \
-            ${ENTRY32:-} nm.c -o ../../bin/nm-arm
+            ${NOSTD32} ${ENTRY32} nm.c -o ../../bin/nm-arm
         )
 
         cp -a "$source_dir/module" "$module_dir"
