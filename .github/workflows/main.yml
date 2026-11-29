@@ -199,9 +199,17 @@ jobs:
             retry git ls-remote "$1" "$2" | awk '{print $1; exit}'
           }
 
-          emit() { # key value
+          emit() { # key value (validates 40-char SHA)
             if [ -z "$2" ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ ]]; then
               echo "Failed to resolve $1 (got: ${2:-empty})" >&2
+              exit 1
+            fi
+            echo "$1=$2" >> "$GITHUB_OUTPUT"
+          }
+
+          emit_raw() { # key value (no validation)
+            if [ -z "$2" ]; then
+              echo "Failed to resolve $1 (empty)" >&2
               exit 1
             fi
             echo "$1=$2" >> "$GITHUB_OUTPUT"
@@ -300,7 +308,7 @@ jobs:
             KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git refs/heads/main)"
           fi
           emit kazesu_commit "$KAZESU_COMMIT"
-          emit kazesu_tag "$KAZESU_TAG"
+          emit_raw kazesu_tag "$KAZESU_TAG"
           if [ "$SCHED_SUSFS" = "true" ]; then
             NEXT_COMMIT="$(resolve_sha https://github.com/pershoot/KernelSU-Next.git refs/heads/dev-susfs)"
           else
