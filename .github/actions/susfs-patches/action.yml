@@ -10,22 +10,26 @@ inputs:
   os_patch_level:
     description: 'OS patch level (e.g., 2024-07)'
     required: true
+  skip_main_patch:
+    description: 'Skip main SUSFS patch (for KazeSU which has its own KernelSU hooks)'
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
   steps:
-    - name: Apply Kernel SUSFS Patches
+    - name: Copy SUSFS Kernel Sources
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
-        # Apply base SUSFS patches
+        # Copy base SUSFS kernel sources (susfs.c, susfs.h, susfs_def.h)
         cp "${{ github.workspace }}/susfs4ksu/kernel_patches/fs/"* "${{ github.workspace }}/kernel/common/fs/"
         cp "${{ github.workspace }}/susfs4ksu/kernel_patches/include/linux/"* "${{ github.workspace }}/kernel/common/include/linux/"
         cp ${{ github.workspace }}/susfs4ksu/kernel_patches/50_add_susfs_in_gki-${{ inputs.version }}.patch ./
 
     - name: Apply Android 12 5.10 Fake Patches
       shell: bash
-      if: inputs.version == 'android12-5.10'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android12-5.10' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         if [ "${{ inputs.sublevel }}" -le "43" ]; then
@@ -43,7 +47,7 @@ runs:
 
     - name: Apply Android 13 5.10 Fake Patches
       shell: bash
-      if: inputs.version == 'android13-5.10'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android13-5.10' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Applying Android 13 5.10 SUSFS fixes"
@@ -58,7 +62,7 @@ runs:
 
     - name: Apply Android 13 5.15 Fake Patches
       shell: bash
-      if: inputs.version == 'android13-5.15'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android13-5.15' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Applying Android 13 5.15 SUSFS fixes"
@@ -85,7 +89,7 @@ runs:
 
     - name: Apply Android 14 6.1 Fake Patches
       shell: bash
-      if: inputs.version == 'android14-6.1'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android14-6.1' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         if [ "${{ inputs.sublevel }}" -le "25" ]; then
@@ -105,7 +109,7 @@ runs:
 
     - name: Apply Android 15 6.6 Fake Patches
       shell: bash
-      if: inputs.version == 'android15-6.6'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android15-6.6' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Applying 6.6 SUSFS fixes"
@@ -128,7 +132,7 @@ runs:
 
     - name: Apply Android 16 6.12 Fake Patches
       shell: bash
-      if: inputs.version == 'android16-6.12'
+      if: ${{ inputs.skip_main_patch != 'true' && inputs.version == 'android16-6.12' }}
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Applying 6.12 SUSFS fixes"
@@ -153,6 +157,7 @@ runs:
         fi
 
     - name: Apply Kernel SUSFS Patches
+      if: ${{ inputs.skip_main_patch != 'true' }}
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
       run: |

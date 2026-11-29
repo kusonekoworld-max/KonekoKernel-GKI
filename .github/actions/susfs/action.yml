@@ -62,8 +62,10 @@ runs:
         version: ${{ inputs.version }}
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
+        skip_main_patch: ${{ inputs.root_flavor == 'kazesu' }}
 
     - name: Revert SUSFS Fake Patches
+      if: inputs.root_flavor != 'kazesu'
       uses: ./.github/actions/susfs-revert-patches
       with:
         version: ${{ inputs.version }}
