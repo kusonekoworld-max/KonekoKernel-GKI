@@ -132,21 +132,12 @@ jobs:
               f.write(f"added={'; '.join(added)}\n")
           EOF
 
-      - name: Open or update sync PR
+      - name: Push matrix updates directly to main
         if: steps.sync.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BRANCH="bot/sync-kernel-matrix"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .github/config/
           git commit -m "Sync kernel matrix: add ${{ steps.sync.outputs.added }}"
-          git push --force-with-lease origin "$BRANCH" || git push origin "$BRANCH"
-          if [ "$(gh pr list --head "$BRANCH" --base main --json number --jq 'length')" = "0" ]; then
-            BODY=$(printf '%s' "${{ steps.sync.outputs.added }}" | sed 's/; /\n- /g; s/^/- /')
-            gh pr create --head "$BRANCH" --base main \
-              --title "Sync kernel matrix: add new upstream months" \
-              --body "$(printf 'New monthly branches detected upstream, sublevels resolved from source:\n\n%s\n\nDead/retired branches need no action (tag fallback covers them).' "$BODY")"
-          else
-            echo "Sync PR already open; updated in place."
-          fi
+          git push origin HEAD:main

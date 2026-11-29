@@ -63,13 +63,7 @@ jobs:
           } >> "$summary_file"
 
           SUSFS_BRANCHES=(
-            "gki-android12-5.10"
-            "gki-android13-5.10"
             "gki-android13-5.15"
-            "gki-android14-5.15"
-            "gki-android14-6.1"
-            "gki-android15-6.6"
-            "gki-android16-6.12"
           )
 
           for branch in "${SUSFS_BRANCHES[@]}"; do

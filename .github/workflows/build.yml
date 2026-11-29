@@ -72,12 +72,12 @@ on:
         type: boolean
         default: false
       use_cache:
-        description: "Enable ccache/bazel cache (restore/save via release buckets)"
+        description: "Enable ccache (restore/save via release buckets)"
         required: false
         type: boolean
         default: true
       page_size:
-        description: "ARM64 page size: 4k (default) or 16k (Kleaf --page_size)"
+        description: "ARM64 page size (only 4k is supported)"
         required: false
         type: string
         default: "4k"
@@ -105,18 +105,7 @@ jobs:
         PAGE_SIZE="${{ inputs.page_size }}"
         case "$PAGE_SIZE" in
           4k) exit 0 ;;
-          16k) ;;
-          *) echo "ERROR: unsupported page_size '$PAGE_SIZE' (expected 4k or 16k)." >&2; exit 1 ;;
-        esac
-        # Kleaf exposes --page_size only on the build branches used by these
-        # GKI families (main-kernel-build-2023/2024, main-kernel-2025).
-        case "${{ inputs.version }}" in
-          android14-6.1|android15-6.6|android16-6.12) ;;
-          *)
-            echo "ERROR: page_size=16k is not supported for ${{ inputs.version }}." >&2
-            echo "Supported families: android14-6.1, android15-6.6, android16-6.12." >&2
-            exit 1
-            ;;
+          *) echo "ERROR: unsupported page_size '$PAGE_SIZE' (only 4k is supported)." >&2; exit 1 ;;
         esac
 
     - name: Emergency Disk Cleanup
@@ -491,24 +480,12 @@ jobs:
     - name: Restore ccache
       id: restore-ccache
       continue-on-error: true
-      if: inputs.use_cache && (inputs.version == 'android12-5.10' || inputs.version == 'android13-5.10' || inputs.version == 'android13-5.15')
+      if: inputs.use_cache && inputs.version == 'android13-5.15'
       uses: ./.github/actions/cache-restore
       with:
         cache_path: /home/runner/.ccache
         cache_key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-${{ inputs.os_patch_level }}-${{ inputs.variant }}
         cache_bucket: ccache-cache-${{ inputs.version }}-${{ inputs.variant }}
-        restore_keys: |
-          ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-
-
-    - name: Restore bazel-cache
-      id: restore-bazel
-      continue-on-error: true
-      if: inputs.use_cache && (inputs.version == 'android14-5.15' || inputs.version == 'android14-6.1' || inputs.version == 'android15-6.6' || inputs.version == 'android16-6.12')
-      uses: ./.github/actions/cache-restore
-      with:
-        cache_path: /home/runner/.cache/bazel
-        cache_key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-${{ inputs.os_patch_level }}-${{ inputs.variant }}${{ inputs.page_size == '16k' && '-16k' || '' }}
-        cache_bucket: bazel-cache-${{ inputs.version }}-${{ inputs.variant }}${{ inputs.page_size == '16k' && '-16k' || '' }}
         restore_keys: |
           ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-
 
@@ -523,24 +500,11 @@ jobs:
           ccache-${{ inputs.android_version }}-${{ inputs.kernel_version }}-
           ccache-
 
-    - name: Cache bazel-cache (GitHub Native)
-      if: false
-      uses: actions/cache@v6
-      with:
-        path: /home/runner/.cache/bazel
-        key: bazel-${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-${{ inputs.os_patch_level }}
-        restore-keys: |
-          bazel-${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-
-          bazel-${{ inputs.android_version }}-${{ inputs.kernel_version }}-
-          bazel-
-
     - name: Check cache hit
       run: |
         echo "Cache restore status:"
         CCACHE_HIT="${{ steps.restore-ccache.outputs.cache-hit || 'skipped' }}"
-        BAZEL_HIT="${{ steps.restore-bazel.outputs.cache-hit || 'skipped' }}"
         echo "  ccache: $CCACHE_HIT"
-        echo "  bazel: $BAZEL_HIT"
 
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats
@@ -561,7 +525,7 @@ jobs:
       env:
         SOURCE_DATE_EPOCH: ${{ env.SOURCE_DATE_EPOCH }}
         KBUILD_BUILD_TIMESTAMP: ${{ env.KBUILD_BUILD_TIMESTAMP }}
-        KBUILD_BUILD_USER: ${{ (inputs.version == 'android15-6.6' || inputs.version == 'android16-6.12') && 'kleaf' || 'build-user' }}
+        KBUILD_BUILD_USER: build-user
         KBUILD_BUILD_HOST: build-host
       uses: ./.github/actions/build-kernel
       with:
@@ -574,7 +538,7 @@ jobs:
         clear_stats: false
 
     - name: Prune ccache before save
-      if: always() && inputs.use_cache && (inputs.version == 'android12-5.10' || inputs.version == 'android13-5.10' || inputs.version == 'android13-5.15')
+      if: always() && inputs.use_cache && inputs.version == 'android13-5.15'
       shell: bash
       run: |
         if [ -d /home/runner/.ccache ]; then
@@ -587,22 +551,11 @@ jobs:
     - name: Save ccache
       continue-on-error: true
       uses: ./.github/actions/cache-save
-      if: always() && inputs.use_cache && (inputs.version == 'android12-5.10' || inputs.version == 'android13-5.10' || inputs.version == 'android13-5.15')
+      if: always() && inputs.use_cache && inputs.version == 'android13-5.15'
       with:
         cache_path: /home/runner/.ccache
         cache_key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-${{ inputs.os_patch_level }}-${{ inputs.variant }}
         cache_bucket: "ccache-cache-${{ inputs.version }}-${{ inputs.variant }}"
-        compression_level: 9
-        github_token: ${{ github.token }}
-
-    - name: Save bazel-cache
-      continue-on-error: true
-      uses: ./.github/actions/cache-save
-      if: always() && inputs.use_cache && (inputs.version == 'android14-5.15' || inputs.version == 'android14-6.1' || inputs.version == 'android15-6.6' || inputs.version == 'android16-6.12')
-      with:
-        cache_path: /home/runner/.cache/bazel
-        cache_key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.extract.outputs.sublevel }}-${{ inputs.os_patch_level }}-${{ inputs.variant }}${{ inputs.page_size == '16k' && '-16k' || '' }}
-        cache_bucket: "bazel-cache-${{ inputs.version }}-${{ inputs.variant }}${{ inputs.page_size == '16k' && '-16k' || '' }}"
         compression_level: 9
         github_token: ${{ github.token }}
 
@@ -616,9 +569,6 @@ jobs:
           VARIANT="${{ inputs.variant }}"
           if [ -n "${VARIANT}" ] && [ "${VARIANT}" != "Normal" ]; then
             SUMMARY_BASE="${SUMMARY_BASE}-${VARIANT}"
-          fi
-          if [ "${{ inputs.page_size }}" = "16k" ]; then
-            SUMMARY_BASE="${SUMMARY_BASE}-16k"
           fi
         fi
         SUMMARY_FILE="/tmp/build-summary-${SUMMARY_BASE}.md"

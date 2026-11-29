@@ -18,22 +18,16 @@
 
 ### Supported versions
 
-Only GKI 2.0 is supported — check marks show builds provided by this project:
+Only one GKI 2.0 family is built by this project:
 
-| Pre-GKI | GKI 1.0 | GKI 2.0 |
-|---------|---------|---------|
-| 3.10.x | 5.4.x | 5.10.x-android12 ✓ |
-| 3.18.x | | 5.10.x-android13 ✓ |
-| 4.4.x | | 5.15.x-android13 ✓ |
-| 4.9.x | | 5.15.x-android14 ✓ |
-| 4.14.x | | 6.1.x-android14 ✓ |
-| 4.19.x | | 6.6.x-android15 ✓ |
-| | | 6.12.x-android16 ✓ |
+| Family | Android common-kernel generation | Linux series |
+|---|---|---|
+| `5.15.x-android13` | Android 13 | 5.15 |
 
-For Pre-GKI or GKI 1.0 kernels, contact [@TheWildJames](https://t.me/TheWildJames) to discuss possiblities.
+For other kernel families, contact [@TheWildJames](https://t.me/TheWildJames) to discuss possibilities.
 
 > [!IMPORTANT]
-> Match by the full kernel version (e.g., `6.1.x-androidXX`) — your device's Android version and the `androidXX` in the kernel version are not necessarily the same. For example, as of writing, a Google Pixel 8 is on `6.1.157-android14` while the system Android is 17.
+> Match by the full kernel version (e.g., `5.15.x-android13`) — your device's Android userspace version and the `androidXX` in the kernel version are not necessarily the same.
 
 ## After flashing
 

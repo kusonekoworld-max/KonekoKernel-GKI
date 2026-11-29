@@ -21,7 +21,7 @@ If a build reports that the token cannot create releases or update Actions data,
 
 ## 2. Identify the Correct Kernel Family
 
-Choose the kernel from the device's stock kernel/KMI branch—not only from the Android userspace version shown in Settings. For example, a phone running Android 15 may still use an `android14-6.1` kernel branch.
+Choose the kernel from the device's stock kernel/KMI branch—not only from the Android userspace version shown in Settings. A phone's Android userspace version does not always match the kernel branch name.
 
 You can start by checking the running kernel:
 
@@ -31,17 +31,11 @@ adb shell uname -r
 
 If the output does not identify the Android common-kernel generation, check the device's stock firmware information or OEM kernel sources before building.
 
-The workflow currently exposes these families:
+The workflow currently exposes this family:
 
 | Workflow selection | Android common-kernel generation | Linux series |
 |---|---:|---:|
-| `5.10.x-android12` | Android 12 | 5.10 |
-| `5.10.x-android13` | Android 13 | 5.10 |
 | `5.15.x-android13` | Android 13 | 5.15 |
-| `5.15.x-android14` | Android 14 | 5.15 |
-| `6.1.x-android14` | Android 14 | 6.1 |
-| `6.6.x-android15` | Android 15 | 6.6 |
-| `6.12.x-android16` | Android 16 | 6.12 |
 
 The **OS patch level** field accepts one of the following:
 
@@ -53,7 +47,7 @@ The **OS patch level** field accepts one of the following:
 The matrix files under [`.github/config/`](../.github/config/) are the source of truth for available dates and sublevels. To guarantee one matrix row, select a unique patch date or `lts`; if you use a numeric sublevel, check the config first to confirm it occurs only once.
 
 > [!WARNING]
-> Do not leave **Kernel Version**, **OS patch level**, and **Root Flavor** set to `All` for a first test. Those defaults fan out across every exposed family, every matching matrix row, and all three root implementations, potentially creating hundreds of kernel jobs.
+> Do not leave **OS patch level** and **Root Flavor** set to `All` for a first test. Those defaults fan out across every matching matrix row and all three root implementations, potentially creating many kernel jobs.
 
 ## 3. Run One Build in the GitHub UI
 
@@ -70,7 +64,7 @@ Recommended settings for a first build:
 |---|---|---|
 | Release Type | `Action` | Runs the build without creating a numbered `rN` release. It still replaces the fork's `nightly` prerelease. |
 | Use cache | `false` for the first build | Avoids creating cache releases while testing the fork. Enable it later to speed up repeat builds. |
-| Kernel Version | One exact family | Prevents an all-family fan-out. |
+| Kernel Version | `5.15.x-android13` | The only supported family. |
 | OS patch level | One unique date or `lts` | Selects one matrix row. A numeric sublevel can match multiple dates. |
 | Kernel Branding | Your short brand name | Changes the kernel's local version string. |
 | Commit mode | `verified` | Uses the project's verified component pins where pins are supported. |
@@ -80,64 +74,36 @@ Recommended settings for a first build:
 
 Root Flavor choices are `KernelSU-Next`, `KernelSU`, `ReSukiSU`, `SukiSU-Ultra`, `KowSU`, `KazeSU`, `No Root`, or `All`. `All` builds only KernelSU-Next, KernelSU, and ReSukiSU. `KowSU` always tracks the latest `master` tip and errors out if SUSFS is enabled. `KazeSU` tracks the latest published KazeSU release so the kernel matches the officially signed manager APK, and its manager is always fetched from that release (never built from source). `No Root` produces a kernel with no root implementation (and no manager APK). Install the matching manager after flashing a rooted build; see [Post-install Setup](post-install.md).
 
-### Example: Current Android 15 / Linux 6.6 LTS
+### Example: Android 13 / Linux 5.15.211
 
 Use:
 
 | Input | Value |
 |---|---|
-| Kernel Version | `6.6.x-android15` |
-| OS patch level | `lts` |
+| Kernel Version | `5.15.x-android13` |
+| OS patch level | `211` or `2026-09` |
 | Commit mode | `verified` |
 | Root Flavor | `KernelSU` |
 
-The workflow syncs `common-android15-6.6-lts` and reads the actual numeric `SUBLEVEL` from the synced kernel Makefile. Because that branch moves, a later LTS build can produce a newer sublevel.
-
-### Example: Android 14 / Linux 6.1.118
-
-Use:
-
-| Input | Value |
-|---|---|
-| Kernel Version | `6.1.x-android14` |
-| OS patch level | `118` or `2025-01` |
-| Commit mode | `verified` |
-| Root Flavor | `KernelSU` |
-
-Both selectors resolve to the configured `2025-01` row. The expected artifact prefix is:
+Both selectors resolve to the configured `2026-09` row. The expected artifact prefix is:
 
 ```text
-6.1.118-android14-2025-01-KernelSU
+5.15.211-android13-2026-09-KernelSU
 ```
 
 ## 4. Run the Same Build with GitHub CLI
 
 Install and authenticate [GitHub CLI](https://cli.github.com/), then replace `YOUR_USERNAME` with the owner of the fork.
 
-Android 15 / Linux 6.6 LTS:
+Android 13 / Linux 5.15.211:
 
 ```bash
 gh workflow run main.yml \
   -R YOUR_USERNAME/GKI_KernelSU_SUSFS \
   --ref main \
   -f release_type=Action \
-  -f kernel_build_version=6.6.x-android15 \
-  -f os_patch_level=lts \
-  -f brand_name=MyKernel \
-  -f commit_mode=verified \
-  -f root_flavor=KernelSU \
-  -f use_cache=false
-```
-
-Android 14 / Linux 6.1.118:
-
-```bash
-gh workflow run main.yml \
-  -R YOUR_USERNAME/GKI_KernelSU_SUSFS \
-  --ref main \
-  -f release_type=Action \
-  -f kernel_build_version=6.1.x-android14 \
-  -f os_patch_level=118 \
+  -f kernel_build_version=5.15.x-android13 \
+  -f os_patch_level=2026-09 \
   -f brand_name=MyKernel \
   -f commit_mode=verified \
   -f root_flavor=KernelSU \
@@ -164,18 +130,17 @@ gh run watch \
 
 - `verified` is the recommended normal mode. It uses verified commits for components that the workflow pins.
 - `latest` resolves supported components from their current branch tips when the run starts.
-- `update` builds latest component tips and can edit, commit, and push verified pins back to the selected branch. Use it only when deliberately maintaining those pins. In the current workflow, the promotion job is skipped when **Kernel Version** selects only one family; it is intended for the all-family maintenance path, not the single-kernel path in this guide.
+- `update` builds latest component tips and can edit, commit, and push verified pins back to the selected branch. Use it only when deliberately maintaining those pins.
 
 Even `verified` is not a complete lockfile: the Android kernel branch, KernelSU-Next, some patch/helper repositories, managers, and other components can still be fetched from moving upstream tips. Keep the workflow run URL and the matching `BuildInfo` artifact for provenance.
 
 ### Release type
 
-- `Action` builds Actions artifacts and replaces the fork's `nightly` prerelease/tag with a link to that run. Use this mode for the single-family builds in this guide.
-- `Pre-Release` creates the next numbered `rN` prerelease and uploads release assets when the workflow runs the all-family path.
-- `Release` creates the next numbered `rN` stable release and uploads release assets when the workflow runs the all-family path.
+- `Action` builds Actions artifacts and replaces the fork's `nightly` prerelease/tag with a link to that run.
+- `Pre-Release` creates the next numbered `rN` prerelease and uploads the build's release assets.
+- `Release` creates the next numbered `rN` stable release and uploads the build's release assets.
 
-> [!IMPORTANT]
-> In the current workflow, selecting one exact kernel family causes the numbered release job to be skipped because the other family jobs are skipped. Do not select `Pre-Release` or `Release` for a single-family run; use `Action`. Running all families solely to create a numbered release is expensive and is not recommended for an initial fork build.
+For a first test build, prefer `Action` to avoid creating a numbered release.
 
 ### Build cache
 

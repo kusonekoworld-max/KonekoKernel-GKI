@@ -118,7 +118,94 @@ runs:
         config_list: |
           CONFIG_KSU=y
 
+    - name: Add SUSFS Kconfig symbols for KazeSU
+      # KazeSU ships SUSFS handling in its manager/ksud but defines no KSU_SUSFS
+      # Kconfig symbols. Lines like CONFIG_KSU_SUSFS=y from susfs-config are then
+      # dropped as unknown symbols when defconfig is parsed, and
+      # fs/Makefile's `obj-$(CONFIG_KSU_SUSFS) += susfs.o` never compiles —
+      # SUSFS silently missing from every KazeSU build. Mirror the symbol set
+      # susfs4ksu's 10_enable_susfs_for_ksu.patch adds for tiann's tree so the
+      # susfs-config defconfig lines resolve against real symbols.
+      if: inputs.flavor == 'kazesu'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel
+      run: |
+        set -euo pipefail
+        KCONFIG="$PWD/KazeSU/kernel/Kconfig"
+        [ -f "$KCONFIG" ] || { echo "KazeSU Kconfig not found: $KCONFIG" >&2; exit 1; }
+        if grep -q '^config KSU_SUSFS$' "$KCONFIG"; then
+          echo "KazeSU Kconfig already defines KSU_SUSFS; nothing to do."
+          exit 0
+        fi
+        cat >> "$KCONFIG" <<'EOF'
+
+        menu "KernelSU - SUSFS"
+        config KSU_SUSFS
+        	bool "KernelSU addon - SUSFS"
+        	depends on KSU
+        	depends on THREAD_INFO_IN_TASK
+        	default y
+        	help
+        	  Patch and Enable SUSFS to kernel with KernelSU.
+
+        config KSU_SUSFS_SUS_PATH
+        	bool "Enable to hide suspicious path"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_SUS_MOUNT
+        	bool "Enable to hide suspicious mounts"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_SUS_KSTAT
+        	bool "Enable to spoof suspicious kstat"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_SPOOF_UNAME
+        	bool "Enable to spoof uname"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_ENABLE_LOG
+        	bool "Enable logging susfs log to kernel"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
+        	bool "Enable to automatically hide ksu and susfs symbols from /proc/kallsyms"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+        	bool "Enable to spoof /proc/bootconfig (gki) or /proc/cmdline (non-gki)"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_OPEN_REDIRECT
+        	bool "Enable to redirect a path to be opened with another path"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_SUS_MAP
+        	bool "Enable to hide some mmapped real file from different proc maps interfaces"
+        	depends on KSU_SUSFS
+        	default y
+
+        config KSU_SUSFS_PRIORITY_UID_FILTER
+        	bool "Enable to allow adding user-defined uids that will be hidden from getpriority/setpriority/ioprio_get/ioprio_set syscall"
+        	depends on KSU_SUSFS
+        	default y
+
+        endmenu
+        EOF
+        echo "Added SUSFS Kconfig symbols to $KCONFIG"
+
     - name: Enable KPM for KazeSU
+      # KPM (Kernel Patch Modules, APatch/KernelPatch-based) is built into the
+      # KazeSU kernel tree behind CONFIG_KPM; the Kconfig entry itself selects
+      # CONFIG_KALLSYMS and CONFIG_KALLSYMS_ALL.
       if: inputs.flavor == 'kazesu'
       uses: ./.github/actions/set-kernel-config
       with:

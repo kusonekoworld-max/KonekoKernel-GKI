@@ -82,7 +82,7 @@ on:
         type: string
         default: ""
       page_size:
-        description: "ARM64 page size: 4k (default) or 16k"
+        description: "ARM64 page size (4k only; 16k is unsupported on 5.15.x-android13)"
         required: false
         type: string
         default: "4k"

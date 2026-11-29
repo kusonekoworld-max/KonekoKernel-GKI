@@ -6,7 +6,7 @@ After flashing a Wild Kernels GKI kernel, do these checks in order.
 
 - [ ] Download the `manager-apk-*` from the same [Releases](https://github.com/WildKernels/GKI_KernelSU_SUSFS/releases) page you got the kernel from.
 - [ ] Install / update it over any existing manager.
-- [ ] Open the manager — it should show the kernel version you just flashed (e.g. `6.1.x-androidXX-Wild`) and report "Working".
+- [ ] Open the manager — it should show the kernel version you just flashed (e.g. `5.15.x-android13-Wild`) and report "Working".
 
 ## 2. SUSFS
 

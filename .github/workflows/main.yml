@@ -37,26 +37,18 @@ on:
         description: "Kernel Version"
         type: choice
         options:
-          - All
-          - 5.10.x-android12
-          - 5.10.x-android13
           - 5.15.x-android13
-          - 5.15.x-android14
-          - 6.1.x-android14
-          - 6.6.x-android15
-          - 6.12.x-android16
-        default: All
+        default: 5.15.x-android13
       os_patch_level:
         description: "Patch date (YYYY-MM), kernel sublevel, lts, or All (no filter)"
         required: true
         type: string
         default: All
       page_size:
-        description: "ARM64 page size. 16k requires explicitly selecting Kernel Version 6.1.x-android14, 6.6.x-android15 or 6.12.x-android16 (All is rejected)"
+        description: "ARM64 page size (4k only; 16k is unsupported on 5.15.x-android13)"
         type: choice
         options:
           - 4k
-          - 16k
         default: 4k
       brand_name:
         description: "Kernel Branding (empty = stock version string)"
@@ -145,27 +137,10 @@ jobs:
       root_flavor: ${{ steps.resolve.outputs.root_flavor }}
       root_commit: ${{ steps.resolve.outputs.root_commit }}
       root_matrix: ${{ steps.resolve.outputs.root_matrix }}
-      susfs_commit_android12_5_10: ${{ steps.resolve.outputs.susfs_commit_android12_5_10 }}
-      susfs_commit_android13_5_10: ${{ steps.resolve.outputs.susfs_commit_android13_5_10 }}
       susfs_commit_android13_5_15: ${{ steps.resolve.outputs.susfs_commit_android13_5_15 }}
-      susfs_commit_android14_5_15: ${{ steps.resolve.outputs.susfs_commit_android14_5_15 }}
-      susfs_commit_android14_6_1: ${{ steps.resolve.outputs.susfs_commit_android14_6_1 }}
-      susfs_commit_android15_6_6: ${{ steps.resolve.outputs.susfs_commit_android15_6_6 }}
-      susfs_commit_android16_6_12: ${{ steps.resolve.outputs.susfs_commit_android16_6_12 }}
-      susfs_commit_android12_5_10_resukisu: ${{ steps.resolve.outputs.susfs_commit_android12_5_10_resukisu }}
-      susfs_commit_android13_5_10_resukisu: ${{ steps.resolve.outputs.susfs_commit_android13_5_10_resukisu }}
       susfs_commit_android13_5_15_resukisu: ${{ steps.resolve.outputs.susfs_commit_android13_5_15_resukisu }}
-      susfs_commit_android14_5_15_resukisu: ${{ steps.resolve.outputs.susfs_commit_android14_5_15_resukisu }}
-      susfs_commit_android14_6_1_resukisu: ${{ steps.resolve.outputs.susfs_commit_android14_6_1_resukisu }}
-      susfs_commit_android15_6_6_resukisu: ${{ steps.resolve.outputs.susfs_commit_android15_6_6_resukisu }}
-      susfs_commit_android16_6_12_resukisu: ${{ steps.resolve.outputs.susfs_commit_android16_6_12_resukisu }}
-      susfs_commit_android12_5_10_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android12_5_10_sukisu_ultra }}
-      susfs_commit_android13_5_10_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android13_5_10_sukisu_ultra }}
       susfs_commit_android13_5_15_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android13_5_15_sukisu_ultra }}
-      susfs_commit_android14_5_15_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android14_5_15_sukisu_ultra }}
-      susfs_commit_android14_6_1_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android14_6_1_sukisu_ultra }}
-      susfs_commit_android15_6_6_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android15_6_6_sukisu_ultra }}
-      susfs_commit_android16_6_12_sukisu_ultra: ${{ steps.resolve.outputs.susfs_commit_android16_6_12_sukisu_ultra }}
+      susfs_commit_android13_5_15_kazesu: ${{ steps.resolve.outputs.susfs_commit_android13_5_15_kazesu }}
       ksu_commit: ${{ steps.resolve.outputs.ksu_commit }}
       resukisu_commit: ${{ steps.resolve.outputs.resukisu_commit }}
       sukisu_ultra_commit: ${{ steps.resolve.outputs.sukisu_ultra_commit }}
@@ -177,27 +152,6 @@ jobs:
       feature_set: ${{ steps.features.outputs.feature_set }}
       manager_list: ${{ steps.manager.outputs.manager_list }}
     steps:
-      - name: Validate page size selection
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Scheduled (nightly) runs carry no inputs; default them the same
-          # as the workflow_dispatch defaults below.
-          PAGE_SIZE="${{ inputs.page_size || '4k' }}"
-          KVER="${{ inputs.kernel_build_version || 'All' }}"
-          [ "$PAGE_SIZE" = "16k" ] || exit 0
-          # Only these GKI families use a Kleaf build branch exposing
-          # --page_size (main-kernel-build-2023/2024, main-kernel-2025).
-          case "$KVER" in
-            6.1.x-android14|6.6.x-android15|6.12.x-android16) ;;
-            *)
-              echo "ERROR: page_size=16k requires kernel_build_version to be one of:" >&2
-              echo "  6.1.x-android14, 6.6.x-android15, 6.12.x-android16" >&2
-              echo "Got: '${KVER}'." >&2
-              exit 1
-              ;;
-          esac
-
       - name: Resolve latest component commits
         id: resolve
         shell: bash
@@ -245,35 +199,24 @@ jobs:
           PIN_KERNELSU="08a3b087e49227c8a6731c5f1114998b5e25255b"
           PIN_RESUKISU="94dd3c93c2053a84fd752df6eb85db99b7d70ab8"
           PIN_SUKISU_ULTRA="b20dee702035af09cb2ecb5f35443bbc1747f3e6"
+          # 3bd8b451 is the gki-android13-5.15 branch tip: picks up the
+          # sus_path isolated-process logic fix, the wrong-header-gate fix,
+          # and the sus_path_uid_filter feature on top of the SUS_KSTAT fixes
+          # in the old pin.
           declare -A PIN_SUSFS=(
-            [susfs_commit_android12_5_10]="9892175b4acec7ee844e113b8d02c0f4d12cdfac"
-            [susfs_commit_android13_5_10]="5326e21a7eb232f9e21debdd5164e99bee3d1e2f"
-            [susfs_commit_android13_5_15]="687d2d18d94cb2e3e72d1074778d58384d58e379"
-            [susfs_commit_android14_5_15]="6ba6ca79f85b8873b54573842093a9ae2df56cf9"
-            [susfs_commit_android14_6_1]="24743360ea08d98f6ad72b856851abed8de5854f"
-            [susfs_commit_android15_6_6]="a0f9c59e2243f8a5db955f4ad1686d5e0ad26e1a"
-            [susfs_commit_android16_6_12]="b213c54126fb243595ce7876e91d84d6e0861fec"
+            [susfs_commit_android13_5_15]="3bd8b4511c580bd4f956e301cc8841a7324202be"
           )
-          # ReSukiSU keeps its own SUSFS pin set (currently the shared values,
-          # including 6.1 = 0ff93279). KernelSU's set above already diverges on 6.1.
+          # ReSukiSU keeps its own SUSFS pin set.
           declare -A PIN_SUSFS_RESUKISU=(
-            [susfs_commit_android12_5_10]="9892175b4acec7ee844e113b8d02c0f4d12cdfac"
-            [susfs_commit_android13_5_10]="5326e21a7eb232f9e21debdd5164e99bee3d1e2f"
-            [susfs_commit_android13_5_15]="687d2d18d94cb2e3e72d1074778d58384d58e379"
-            [susfs_commit_android14_5_15]="6ba6ca79f85b8873b54573842093a9ae2df56cf9"
-            [susfs_commit_android14_6_1]="24743360ea08d98f6ad72b856851abed8de5854f"
-            [susfs_commit_android15_6_6]="a0f9c59e2243f8a5db955f4ad1686d5e0ad26e1a"
-            [susfs_commit_android16_6_12]="b213c54126fb243595ce7876e91d84d6e0861fec"
+            [susfs_commit_android13_5_15]="3bd8b4511c580bd4f956e301cc8841a7324202be"
           )
           # SukiSU-Ultra keeps its own SUSFS pin set too (same starting values).
           declare -A PIN_SUSFS_SUKISU_ULTRA=(
-            [susfs_commit_android12_5_10]="9892175b4acec7ee844e113b8d02c0f4d12cdfac"
-            [susfs_commit_android13_5_10]="5326e21a7eb232f9e21debdd5164e99bee3d1e2f"
-            [susfs_commit_android13_5_15]="687d2d18d94cb2e3e72d1074778d58384d58e379"
-            [susfs_commit_android14_5_15]="6ba6ca79f85b8873b54573842093a9ae2df56cf9"
-            [susfs_commit_android14_6_1]="24743360ea08d98f6ad72b856851abed8de5854f"
-            [susfs_commit_android15_6_6]="a0f9c59e2243f8a5db955f4ad1686d5e0ad26e1a"
-            [susfs_commit_android16_6_12]="b213c54126fb243595ce7876e91d84d6e0861fec"
+            [susfs_commit_android13_5_15]="3bd8b4511c580bd4f956e301cc8841a7324202be"
+          )
+          # KazeSU keeps its own SUSFS pin set as well (same starting values).
+          declare -A PIN_SUSFS_KAZESU=(
+            [susfs_commit_android13_5_15]="3bd8b4511c580bd4f956e301cc8841a7324202be"
           )
 
           pick() { # pinned repo ref  -> pinned when verified, else latest
@@ -414,13 +357,7 @@ jobs:
           # Always emit the verified pinned SHA here; build.yml overrides to the
           # latest branch tip per-variant when the root flavor is KernelSU-Next.
           declare -A SUSFS_BRANCHES=(
-            [susfs_commit_android12_5_10]="gki-android12-5.10"
-            [susfs_commit_android13_5_10]="gki-android13-5.10"
             [susfs_commit_android13_5_15]="gki-android13-5.15"
-            [susfs_commit_android14_5_15]="gki-android14-5.15"
-            [susfs_commit_android14_6_1]="gki-android14-6.1"
-            [susfs_commit_android15_6_6]="gki-android15-6.6"
-            [susfs_commit_android16_6_12]="gki-android16-6.12"
           )
           for key in "${!SUSFS_BRANCHES[@]}"; do
             emit "$key" "$(pick "${PIN_SUSFS[$key]}" https://gitlab.com/simonpunk/susfs4ksu.git refs/heads/${SUSFS_BRANCHES[$key]})"
@@ -428,6 +365,8 @@ jobs:
             emit "${key}_resukisu" "$(pick "${PIN_SUSFS_RESUKISU[$key]}" https://gitlab.com/simonpunk/susfs4ksu.git refs/heads/${SUSFS_BRANCHES[$key]})"
             # Per-flavor SukiSU-Ultra SUSFS pin (same branch, own pin set).
             emit "${key}_sukisu_ultra" "$(pick "${PIN_SUSFS_SUKISU_ULTRA[$key]}" https://gitlab.com/simonpunk/susfs4ksu.git refs/heads/${SUSFS_BRANCHES[$key]})"
+            # Per-flavor KazeSU SUSFS pin (same branch, own pin set).
+            emit "${key}_kazesu" "$(pick "${PIN_SUSFS_KAZESU[$key]}" https://gitlab.com/simonpunk/susfs4ksu.git refs/heads/${SUSFS_BRANCHES[$key]})"
           done
 
           # Tracked build helpers (resolved automatically, before the run)
@@ -836,71 +775,11 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  build-android12-5-10:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '5.10.x-android12')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android12-5.10.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android12_5_10_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android12_5_10_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android12_5_10) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
-  build-android13-5-10:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '5.10.x-android13')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android13-5.10.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android13_5_10_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android13_5_10_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android13_5_10) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
   build-android13-5-15:
     needs:
     - resolve-sources
     - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '5.15.x-android13')"
+    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes"
     strategy:
       fail-fast: false
       matrix:
@@ -909,127 +788,7 @@ jobs:
     with:
       config_file: .github/config/android13-5.15.json
       feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android13_5_15_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android13_5_15_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android13_5_15) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
-  build-android14-5-15:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '5.15.x-android14')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android14-5.15.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android14_5_15_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android14_5_15_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android14_5_15) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
-  build-android14-6-1:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '6.1.x-android14')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android14-6.1.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android14_6_1_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android14_6_1_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android14_6_1) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
-  build-android15-6-6:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '6.6.x-android15')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android15-6.6.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android15_6_6_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android15_6_6_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android15_6_6) }}
-      nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
-      kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
-      root_flavor: ${{ matrix.root.root_flavor }}
-      root_commit: ${{ matrix.root.root_commit }}
-      variant: ${{ matrix.root.variant }}
-      ksu_branch: ${{ needs.resolve-sources.outputs.kernelsu_commit }}
-      anykernel3_commit: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
-      droidspaces_commit: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-      brand_name: ${{ inputs.brand_name || 'Wild' }}
-      keep_kmi: ${{ inputs.keep_kmi || false }}
-      os_patch_level: ${{ inputs.os_patch_level || 'All' }}
-      allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
-      use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
-      page_size: ${{ inputs.page_size || '4k' }}
-    secrets: inherit
-
-  build-android16-6-12:
-    needs:
-    - resolve-sources
-    - build-nomount-module
-    if: "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && !inputs.test_release_notes && ((github.event_name == 'schedule' && inputs.kernel_build_version == '') || inputs.kernel_build_version == 'All' || inputs.kernel_build_version == '6.12.x-android16')"
-    strategy:
-      fail-fast: false
-      matrix:
-        root: ${{ fromJson(needs.resolve-sources.outputs.root_matrix) }}
-    uses: ./.github/workflows/prepare.yml
-    with:
-      config_file: .github/config/android16-6.12.json
-      feature_set: ${{ needs.resolve-sources.outputs.feature_set }}
-      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android16_6_12_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android16_6_12_sukisu_ultra || needs.resolve-sources.outputs.susfs_commit_android16_6_12) }}
+      susfs_commit: ${{ matrix.root.root_flavor == 'resukisu' && needs.resolve-sources.outputs.susfs_commit_android13_5_15_resukisu || (matrix.root.root_flavor == 'sukisu-ultra' && needs.resolve-sources.outputs.susfs_commit_android13_5_15_sukisu_ultra || (matrix.root.root_flavor == 'kazesu' && needs.resolve-sources.outputs.susfs_commit_android13_5_15_kazesu || needs.resolve-sources.outputs.susfs_commit_android13_5_15)) }}
       nomount_commit: ${{ needs.resolve-sources.outputs.nomount_commit }}
       kernel_patches_commit: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
       root_flavor: ${{ matrix.root.root_flavor }}
@@ -1058,13 +817,7 @@ jobs:
       contents: write
     needs:
     - resolve-sources
-    - build-android12-5-10
-    - build-android13-5-10
     - build-android13-5-15
-    - build-android14-5-15
-    - build-android14-6-1
-    - build-android15-6-6
-    - build-android16-6-12
     steps:
     - uses: actions/checkout@v7
       with:
@@ -1110,13 +863,7 @@ jobs:
       actions: read
       contents: read
     needs:
-    - build-android12-5-10
-    - build-android13-5-10
     - build-android13-5-15
-    - build-android14-5-15
-    - build-android14-6-1
-    - build-android15-6-6
-    - build-android16-6-12
 
     steps:
     - name: Download Misc Artifacts
@@ -1191,12 +938,8 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    # always() so a skipped sibling doesn't cascade: on a single-family
-    # dispatch the other six build jobs skip, and a skipped need skips
-    # this job too, making Pre-Release/Release unreachable outside a
-    # full 7-family run. The contains() checks keep a genuinely failed
-    # or cancelled build from publishing. needs.* rather than a per-job
-    # list so a new family doesn't need editing here.
+    # always() so a skipped sibling doesn't cascade, while the contains()
+    # checks keep a genuinely failed or cancelled build from publishing.
     if: >-
       always() && !cancelled() &&
       github.event_name == 'workflow_dispatch' &&
@@ -1208,13 +951,7 @@ jobs:
       contents: write
     needs:
     - resolve-sources
-    - build-android12-5-10
-    - build-android13-5-10
     - build-android13-5-15
-    - build-android14-5-15
-    - build-android14-6-1
-    - build-android15-6-6
-    - build-android16-6-12
     - build-nomount-module
     - publish-manager-artifacts
     - notes-preview
@@ -1228,31 +965,9 @@ jobs:
       run: |
         set -euo pipefail
 
-        failed=0
-        current_type="${{ inputs.kernel_build_version }}"
-
-        check_selected() {
-          local target="$1"
-          local job_name="$2"
-          local result="$3"
-          
-          if [[ "$current_type" == "all" || "$current_type" == "$target" ]]; then
-            if [[ "$result" != "success" ]]; then
-              echo "Required job $job_name did not succeed (result: $result)"
-              failed=1
-            fi
-          fi
-        }
-
-        check_selected "5.10.x-android12" "build-android12-5-10" "${{ needs.build-android12-5-10.result }}"
-        check_selected "5.10.x-android13" "build-android13-5-10" "${{ needs.build-android13-5-10.result }}"
-        check_selected "5.15.x-android13" "build-android13-5-15" "${{ needs.build-android13-5-15.result }}"
-        check_selected "5.15.x-android14" "build-android14-5-15" "${{ needs.build-android14-5-15.result }}"
-        check_selected "6.1.x-android14" "build-android14-6-1" "${{ needs.build-android14-6-1.result }}"
-        check_selected "6.6.x-android15" "build-android15-6-6" "${{ needs.build-android15-6-6.result }}"
-        check_selected "6.12.x-android16" "build-android16-6-12" "${{ needs.build-android16-6-12.result }}"
-
-        if [[ "$failed" -ne 0 ]]; then
+        result="${{ needs.build-android13-5-15.result }}"
+        if [[ "$result" != "success" ]]; then
+          echo "Required job build-android13-5-15 did not succeed (result: $result)"
           exit 1
         fi
 
@@ -1437,56 +1152,11 @@ jobs:
         merge-multiple: true
         if-no-files-found: ignore
 
-    # NOTE: one download-artifact step per kernel family. A single
-    # pattern ('*-AnyKernel3') silently truncates: run 34015449465
-    # downloaded only 495/591 artifacts, so r20 shipped 500/596 assets.
-    - name: Download AnyKernel3 (5.10 android12)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '5.10.*-android12-*-AnyKernel3'
-        merge-multiple: false
-
-    - name: Download AnyKernel3 (5.10 android13)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '5.10.*-android13-*-AnyKernel3'
-        merge-multiple: false
-
     - name: Download AnyKernel3 (5.15 android13)
       uses: actions/download-artifact@v7
       with:
         path: release-assets
         pattern: '5.15.*-android13-*-AnyKernel3'
-        merge-multiple: false
-
-    - name: Download AnyKernel3 (5.15 android14)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '5.15.*-android14-*-AnyKernel3'
-        merge-multiple: false
-
-    - name: Download AnyKernel3 (6.1 android14)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '6.1.*-android14-*-AnyKernel3'
-        merge-multiple: false
-
-    - name: Download AnyKernel3 (6.6 android15)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '6.6.*-android15-*-AnyKernel3'
-        merge-multiple: false
-
-    - name: Download AnyKernel3 (6.12 android16)
-      uses: actions/download-artifact@v7
-      with:
-        path: release-assets
-        pattern: '6.12.*-android16-*-AnyKernel3'
         merge-multiple: false
 
     - name: Verify all AnyKernel3 artifacts downloaded
@@ -1660,7 +1330,7 @@ jobs:
 
   notes-preview:
     if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
-    needs: [resolve-sources, build-android12-5-10, build-android13-5-10, build-android13-5-15, build-android14-5-15, build-android14-6-1, build-android15-6-6, build-android16-6-12]
+    needs: [resolve-sources, build-android13-5-15]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1697,27 +1367,10 @@ jobs:
           KERNEL_PATCHES_COMMIT: ${{ needs.resolve-sources.outputs.kernel_patches_commit }}
           ANYKERNEL3_COMMIT: ${{ needs.resolve-sources.outputs.anykernel3_commit }}
           DROIDSPACES_COMMIT: ${{ needs.resolve-sources.outputs.droidspaces_commit }}
-          SUSFS_ANDROID12_5_10: ${{ needs.resolve-sources.outputs.susfs_commit_android12_5_10 }}
-          SUSFS_ANDROID13_5_10: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_10 }}
           SUSFS_ANDROID13_5_15: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_15 }}
-          SUSFS_ANDROID14_5_15: ${{ needs.resolve-sources.outputs.susfs_commit_android14_5_15 }}
-          SUSFS_ANDROID14_6_1: ${{ needs.resolve-sources.outputs.susfs_commit_android14_6_1 }}
-          SUSFS_ANDROID15_6_6: ${{ needs.resolve-sources.outputs.susfs_commit_android15_6_6 }}
-          SUSFS_ANDROID16_6_12: ${{ needs.resolve-sources.outputs.susfs_commit_android16_6_12 }}
-          SUSFS_ANDROID12_5_10_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android12_5_10_resukisu }}
-          SUSFS_ANDROID13_5_10_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_10_resukisu }}
           SUSFS_ANDROID13_5_15_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_15_resukisu || needs.resolve-sources.outputs.susfs_commit_android13_5_15 }}
-          SUSFS_ANDROID14_5_15_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android14_5_15_resukisu }}
-          SUSFS_ANDROID14_6_1_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android14_6_1_resukisu }}
-          SUSFS_ANDROID15_6_6_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android15_6_6_resukisu }}
-          SUSFS_ANDROID16_6_12_RESUKISU: ${{ needs.resolve-sources.outputs.susfs_commit_android16_6_12_resukisu }}
-          SUSFS_ANDROID12_5_10_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android12_5_10_sukisu_ultra }}
-          SUSFS_ANDROID13_5_10_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_10_sukisu_ultra }}
           SUSFS_ANDROID13_5_15_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_15_sukisu_ultra }}
-          SUSFS_ANDROID14_5_15_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android14_5_15_sukisu_ultra }}
-          SUSFS_ANDROID14_6_1_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android14_6_1_sukisu_ultra }}
-          SUSFS_ANDROID15_6_6_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android15_6_6_sukisu_ultra }}
-          SUSFS_ANDROID16_6_12_SUKISU_ULTRA: ${{ needs.resolve-sources.outputs.susfs_commit_android16_6_12_sukisu_ultra }}
+          SUSFS_ANDROID13_5_15_KAZESU: ${{ needs.resolve-sources.outputs.susfs_commit_android13_5_15_kazesu || needs.resolve-sources.outputs.susfs_commit_android13_5_15 }}
           # KSU version not computed here; render will show placeholder if release job skipped
         run: |
           set -e
@@ -1794,7 +1447,7 @@ jobs:
           lines.append("")
           lines.append("## SUSFS commits")
           lines.append("")
-          all_variants=["android12-5.10","android13-5.10","android13-5.15","android14-5.15","android14-6.1","android15-6.6","android16-6.12"]
+          all_variants=["android13-5.15"]
           def kbv_to_variant(kbv):
               if ".x-android" in kbv:
                   kv, av = kbv.split(".x-android", 1)
@@ -1804,9 +1457,10 @@ jobs:
           kbv=env("KERNEL_BUILD_VERSION","All")
           _sel=kbv_to_variant(kbv)
           variants=[_sel] if _sel else list(all_variants)
-          sus_map={"android12-5.10":env("SUSFS_ANDROID12_5_10",""),"android13-5.10":env("SUSFS_ANDROID13_5_10",""),"android13-5.15":env("SUSFS_ANDROID13_5_15",""),"android14-5.15":env("SUSFS_ANDROID14_5_15",""),"android14-6.1":env("SUSFS_ANDROID14_6_1",""),"android15-6.6":env("SUSFS_ANDROID15_6_6",""),"android16-6.12":env("SUSFS_ANDROID16_6_12","")}
-          sus_map_resukisu={"android12-5.10":env("SUSFS_ANDROID12_5_10_RESUKISU",""),"android13-5.10":env("SUSFS_ANDROID13_5_10_RESUKISU",""),"android13-5.15":env("SUSFS_ANDROID13_5_15_RESUKISU",""),"android14-5.15":env("SUSFS_ANDROID14_5_15_RESUKISU",""),"android14-6.1":env("SUSFS_ANDROID14_6_1_RESUKISU",""),"android15-6.6":env("SUSFS_ANDROID15_6_6_RESUKISU",""),"android16-6.12":env("SUSFS_ANDROID16_6_12_RESUKISU","")}
-          sus_map_sukisu_ultra={"android12-5.10":env("SUSFS_ANDROID12_5_10_SUKISU_ULTRA",""),"android13-5.10":env("SUSFS_ANDROID13_5_10_SUKISU_ULTRA",""),"android13-5.15":env("SUSFS_ANDROID13_5_15_SUKISU_ULTRA",""),"android14-5.15":env("SUSFS_ANDROID14_5_15_SUKISU_ULTRA",""),"android14-6.1":env("SUSFS_ANDROID14_6_1_SUKISU_ULTRA",""),"android15-6.6":env("SUSFS_ANDROID15_6_6_SUKISU_ULTRA",""),"android16-6.12":env("SUSFS_ANDROID16_6_12_SUKISU_ULTRA","")}
+          sus_map={"android13-5.15":env("SUSFS_ANDROID13_5_15","")}
+          sus_map_resukisu={"android13-5.15":env("SUSFS_ANDROID13_5_15_RESUKISU","")}
+          sus_map_sukisu_ultra={"android13-5.15":env("SUSFS_ANDROID13_5_15_SUKISU_ULTRA","")}
+          sus_map_kazesu={"android13-5.15":env("SUSFS_ANDROID13_5_15_KAZESU","")}
           _flavors=[m.get("flavor","") for m in parse_managers(env("MANAGER_LIST","")) if m.get("flavor","")]
           if not _flavors:
               _flavors={"KernelSU-Next":["next"],"KernelSU":["kernelsu"],"ReSukiSU":["resukisu"],"SukiSU-Ultra":["sukisu-ultra"],"KowSU":["kowsu"],"KazeSU":["kazesu"],"No Root":[],"All":["next","kernelsu","resukisu"]}.get(root,["next","kernelsu","resukisu"])
@@ -1818,7 +1472,7 @@ jobs:
               _row=f"| gki-{v} |"
               for _fl in _flavors:
                   # KowSU never ships SUSFS: render n/a rather than shared pins.
-                  _sm={} if _fl=="kowsu" else (sus_map_sukisu_ultra if _fl=="sukisu-ultra" else (sus_map_resukisu if _fl=="resukisu" else sus_map))
+                  _sm={} if _fl=="kowsu" else (sus_map_sukisu_ultra if _fl=="sukisu-ultra" else (sus_map_resukisu if _fl=="resukisu" else (sus_map_kazesu if _fl=="kazesu" else sus_map)))
                   sha=_sm.get(v,"")
                   sha_s=f"[`{sha[:7]}`]({_susfs_url}/-/commit/{sha})" if sha else ("Disabled" if _fl == "kowsu" else "_n/a_")
                   _row+=f" {sha_s} |"
@@ -1870,60 +1524,13 @@ jobs:
           } >> nightly/release_body.md
           cat nightly/release_body.md >> "$GITHUB_STEP_SUMMARY"
 
-      # Publish-everything-that-built: download each family's AnyKernel3
-      # artifacts and attach them to the nightly release. A family whose
-      # builds all failed (or that was skipped) simply contributes nothing -
-      # the release still publishes with whatever succeeded. One
-      # download-artifact step per family, same as the release job: a single
-      # broad pattern silently truncates on runs this large
-      # (run 34015449465: 495/591 artifacts).
-      - name: Download AnyKernel3 (5.10 android12)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '5.10.*-android12-*-AnyKernel3'
-          merge-multiple: false
-
-      - name: Download AnyKernel3 (5.10 android13)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '5.10.*-android13-*-AnyKernel3'
-          merge-multiple: false
-
+      # Attach the AnyKernel3 artifacts produced by this run to the nightly
+      # release. Failed builds simply contribute nothing.
       - name: Download AnyKernel3 (5.15 android13)
         uses: actions/download-artifact@v7
         with:
           path: release-assets
           pattern: '5.15.*-android13-*-AnyKernel3'
-          merge-multiple: false
-
-      - name: Download AnyKernel3 (5.15 android14)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '5.15.*-android14-*-AnyKernel3'
-          merge-multiple: false
-
-      - name: Download AnyKernel3 (6.1 android14)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '6.1.*-android14-*-AnyKernel3'
-          merge-multiple: false
-
-      - name: Download AnyKernel3 (6.6 android15)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '6.6.*-android15-*-AnyKernel3'
-          merge-multiple: false
-
-      - name: Download AnyKernel3 (6.12 android16)
-        uses: actions/download-artifact@v7
-        with:
-          path: release-assets
-          pattern: '6.12.*-android16-*-AnyKernel3'
           merge-multiple: false
 
       - name: Download NoMount metamodule
