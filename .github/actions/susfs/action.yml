@@ -21,7 +21,7 @@ inputs:
     description: 'Kernel sublevel'
     required: true
   root_flavor:
-    description: 'Selected root implementation (kernelsu / next / resukisu / sukisu-ultra / kazesu). KernelSU (tiann main) needs the 10_enable_susfs_for_ksu patch; other flavors already ship SUSFS.'
+    description: 'Selected root implementation (kernelsu / next / resukisu / sukisu-ultra / kazesu). KernelSU (tiann main) needs the 10_enable_susfs_for_ksu patch; all other flavors including KazeSU receive the main SUSFS patch.'
     required: false
     default: ""
 
@@ -62,10 +62,9 @@ runs:
         version: ${{ inputs.version }}
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
-        skip_main_patch: ${{ inputs.root_flavor == 'kazesu' }}
+        skip_main_patch: false
 
     - name: Revert SUSFS Fake Patches
-      if: inputs.root_flavor != 'kazesu'
       uses: ./.github/actions/susfs-revert-patches
       with:
         version: ${{ inputs.version }}

@@ -128,6 +128,18 @@ runs:
           # Get version from the integrated tree
           root_version="$(git -C "$(readlink -f $drivers_dir/kernelsu)/.." describe --tags --always --dirty 2>/dev/null || echo "$kazesu_tag")"
           actual_commit="$expected_commit"
+          # Apply KazeSU SUSFS enable patch to add required SUSFS functions
+          KAZESU_KERNEL_DIR="$(readlink -f $drivers_dir/kernelsu)/.."
+          if [ -f "${{ github.workspace }}/.github/actions/root-setup/patches/kazesu-susfs-enable.patch" ]; then
+            echo "Applying KazeSU SUSFS enable patch..."
+            cd "$KAZESU_KERNEL_DIR"
+            patch -p1 < "${{ github.workspace }}/.github/actions/root-setup/patches/kazesu-susfs-enable.patch" || {
+              echo "Failed to apply KazeSU SUSFS enable patch" >&2
+              exit 1
+            }
+          else
+            echo "WARNING: KazeSU SUSFS enable patch not found, SUSFS may not work correctly" >&2
+          fi
         else
           git clone --no-checkout "$repo" "$directory"
           git -C "$directory" fetch --depth=1 origin "$expected_commit"

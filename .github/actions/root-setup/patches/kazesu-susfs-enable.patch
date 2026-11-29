@@ -1,0 +1,123 @@
+diff --git a/kernel/feature/susfs_compat.c b/kernel/feature/susfs_compat.c
+new file mode 100644
+index 0000000..abcdef1
+--- /dev/null
++++ b/kernel/feature/susfs_compat.c
+@@ -0,0 +1,85 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * SUSFS compatibility layer for KazeSU
++ * Provides the functions expected by the main SUSFS patch
++ */
++#include <linux/version.h>
++#include <linux/sched.h>
++#include <linux/cred.h>
++#include <linux/jump_label.h>
++#include <linux/susfs.h>
++#include <linux/susfs_def.h>
++
++#include "policy/allowlist.h"
++#include "feature/sucompat.h"
++#include "klog.h"
++
++/*
++ * susfs_is_current_proc_no_su - Check if current process is marked as no-su
++ * This mirrors the susfs_def.h inline function but exported for module use
++ */
++bool susfs_is_current_proc_no_su(void)
++{
++    return test_thread_flag(TIF_PROC_NO_SU);
++}
++
++/*
++ * susfs_is_sdcard_android_data_not_decrypted - Check if sdcard is not decrypted
++ * KazeSU doesn't track this state, return false (decrypted)
++ */
++bool susfs_is_sdcard_android_data_not_decrypted(void)
++{
++    return false;
++}
++
++/*
++ * ksu_su_compat_enabled - Already defined in sucompat.c, extern here for SUSFS
++ */
++extern bool ksu_su_compat_enabled;
++
++/*
++ * ksu_is_input_hook_enabled - Input hook static key
++ * KazeSU uses tracepoint hooking, not input hook, so this is always false
++ */
++struct static_key_true ksu_is_input_hook_enabled = STATIC_KEY_TRUE_INIT_FALSE;
++
++/*
++ * ksu_handle_post_execveat_sucompat - Post-execveat handling for su_compat
++ * Not implemented in KazeSU tracepoint mode
++ */
++int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
++    void *envp, int *flags, int *retval)
++{
++    return 0;
++}
++
++/*
++ * ksu_setup_preinit_file - Setup preinit file
++ * Not implemented in KazeSU
++ */
++int ksu_setup_preinit_file(struct filename **filename_ptr, struct user_arg_ptr *argv_user)
++{
++    return 0;
++}
++
++/*
++ * ksu_preinit_handle_post_execveat - Handle preinit post-execveat
++ * Not implemented in KazeSU
++ */
++int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_ptr,
++    void *argv_user, void *envp_user, int *flags, int *retval, int *preinit_fd)
++{
++    return 0;
++}
++
++/*
++ * ksu_handle_execveat - Already defined in sucompat.c for tracepoint mode
++ * This is just a forward declaration for SUSFS patch
++ */
++extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
++    void *envp, int *flags);
++
++/*
++ * ksu_handle_execveat_sucompat - Already defined in sucompat.c
++ */
++extern int ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs);
+diff --git a/kernel/core/init.c b/kernel/core/init.c
+index abcdef1..bcdef12 100644
+--- a/kernel/core/init.c
++++ b/kernel/core/init.c
+@@ -6,6 +6,7 @@
+ #include <linux/sched.h>
+ #include <linux/workqueue.h>
+ #include <linux/moduleparam.h>
++#include <linux/susfs.h>
+ 
+ #include "policy/allowlist.h"
+ #include "policy/app_profile.h"
+@@ -100,6 +101,8 @@
+     ksu_extension_init();
+     ksu_extension_register_all();
+ 
++    susfs_init();
++
+     if (ksu_late_loaded) {
+         pr_info("late load mode, skipping kprobe hooks\n");
+diff --git a/kernel/Kbuild b/kernel/Kbuild
+index abcdef1..bcdef12 100644
+--- a/kernel/Kbuild
++++ b/kernel/Kbuild
+@@ -10,6 +10,7 @@ kernelsu-objs += feature/sulog.o
+ kernelsu-objs += feature/sucompat.o
+ kernelsu-objs += feature/selinux_hide.o
+ kernelsu-objs += feature/avc_spoof.o
++kernelsu-objs += feature/susfs_compat.o
+ kernelsu-objs += feature/uts_spoof.o
+ kernelsu-objs += feature/shell_su_adb_only.o
+ kernelsu-objs += feature/module_blacklist.o
