@@ -322,6 +322,10 @@ jobs:
               ROOT_MATRIX="[$(mk_entry sukisu-ultra SukiSU-Ultra "$SUKISU_ULTRA_COMMIT")]"
               ;;
             KazeSU)
+              if [ "${{ inputs.use_susfs }}" = "true" ]; then
+                echo "ERROR: KazeSU does not work together with SUSFS — re-run with SUSFS off." >&2
+                exit 1
+              fi
               echo "root_flavor=kazesu" >> "$GITHUB_OUTPUT"
               emit root_commit "$KAZESU_COMMIT"
               ROOT_MATRIX="[$(mk_entry kazesu KazeSU "$KAZESU_COMMIT")]"
