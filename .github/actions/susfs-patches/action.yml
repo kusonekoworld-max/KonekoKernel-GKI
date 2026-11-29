@@ -82,6 +82,10 @@ runs:
           echo "Applying task_mmu.c Android 13 5.15 Fake Patch"
           sed -i '/^#include <trace\/hooks\/mm.h>$/d' fs/proc/task_mmu.c
         fi
+        if [ "${{ inputs.sublevel }}" -ge "197" ]; then
+          echo "Fixing security/selinux/status.c context for SUSFS patch"
+          python3 "${{ github.workspace }}/.github/scripts/susfs_selinux_status_context.py" "$PWD"
+        fi
 
     - name: Apply Android 14 6.1 Fake Patches
       shell: bash
@@ -157,6 +161,29 @@ runs:
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         patch -p1 < 50_add_susfs_in_gki-${{ inputs.version }}.patch
+
+        # Restore patch include context: re-insert trace/hooks/* #include lines
+        # that the SUSFS patch expects as hunk context but Google has dropped.
+        python3 "${{ github.workspace }}/.github/scripts/susfs_restore_context.py" \
+          "50_add_susfs_in_gki-${{ inputs.version }}.patch" "$PWD"
+
+        # The 5.10/5.15/6.1 SUSFS patches widen show_fdinfo() to a 3-argument
+        # callback but leave fanotify_fdinfo() at two, which only compiles while
+        # CONFIG_FANOTIFY=n. With fanotify on (PR #349) it is a hard error:
+        #   incompatible function pointer types passing
+        #   'void (struct seq_file *, struct fsnotify_mark *)' to parameter of
+        #   type 'void (*)(struct seq_file *, struct fsnotify_mark *, struct file *)'
+        python3 "${{ github.workspace }}/.github/scripts/susfs_fdinfo_fanotify_arity.py" "$PWD"
+
+        # Guard SUSFS priority-uid-filter credential helpers (__maybe_unused)
+        python3 "${{ github.workspace }}/.github/scripts/susfs_guard_priority_helpers.py" fs/susfs.c
+
+        # Adapt fs/susfs.c for kernels without i_user_ns() (5.10/5.15)
+        if grep -q 'i_user_ns' include/linux/fs.h; then
+          echo "i_user_ns() present - fs/susfs.c needs no idmap adaptation"
+        else
+          python3 "${{ github.workspace }}/.github/scripts/susfs_idmap_compat.py" fs/susfs.c
+        fi
 
         # SUSFS's OPEN_REDIRECT code unconditionally calls VMA_PAD_START(), which
         # only exists on GKI branches that carry Google's page-size-migration
