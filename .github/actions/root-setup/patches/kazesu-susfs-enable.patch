@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..abcdef1
 --- /dev/null
 +++ b/kernel/feature/susfs_compat.c
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,160 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * SUSFS compatibility layer for KazeSU
@@ -18,6 +18,7 @@ index 0000000..abcdef1
 +
 +#include "policy/allowlist.h"
 +#include "feature/sucompat.h"
++#include "selinux/selinux.h"
 +#include "klog.h"
 +
 +/*
@@ -39,15 +40,36 @@ index 0000000..abcdef1
 +}
 +
 +/*
++ * susfs_is_current_ksu_domain - Check if current process is in ksu SELinux domain
++ * Maps to KazeSU's is_ksu_domain()
++ */
++bool susfs_is_current_ksu_domain(void)
++{
++    return is_ksu_domain();
++}
++
++/*
 + * ksu_su_compat_enabled - Already defined in sucompat.c, extern here for SUSFS
 + */
 +extern bool ksu_su_compat_enabled;
++
++/*
++ * __ksu_is_allow_uid_for_current - Check if uid is allowed for current
++ * Already defined in allowlist.c, extern here for SUSFS
++ */
++extern bool __ksu_is_allow_uid_for_current(uid_t uid);
 +
 +/*
 + * ksu_is_input_hook_enabled - Input hook static key
 + * KazeSU uses tracepoint hooking, not input hook, so this is always false
 + */
 +struct static_key_true ksu_is_input_hook_enabled = STATIC_KEY_TRUE_INIT_FALSE;
++
++/*
++ * ksu_is_init_rc_hook_enabled - Init rc hook static key
++ * KazeSU uses tracepoint hooking, not init rc hook
++ */
++struct static_key_true ksu_is_init_rc_hook_enabled = STATIC_KEY_TRUE_INIT_FALSE;
 +
 +/*
 + * ksu_handle_post_execveat_sucompat - Post-execveat handling for su_compat
@@ -89,6 +111,50 @@ index 0000000..abcdef1
 + * ksu_handle_execveat_sucompat - Already defined in sucompat.c
 + */
 +extern int ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs);
++
++/*
++ * ksu_handle_faccessat - Manual hook for faccessat
++ * Not used in tracepoint mode, stub for SUSFS patch
++ */
++int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *__unused_flags)
++{
++    return 0;
++}
++
++/*
++ * ksu_handle_stat - Manual hook for stat
++ * Not used in tracepoint mode, stub for SUSFS patch
++ */
++int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
++{
++    return 0;
++}
++
++/*
++ * ksu_handle_vfs_fstat - Manual hook for vfs_fstat
++ * Not used in tracepoint mode, stub for SUSFS patch
++ */
++void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr)
++{
++}
++
++/*
++ * ksu_handle_setresuid - Manual hook for setresuid
++ * Not used in tracepoint mode, stub for SUSFS patch
++ */
++int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
++{
++    return 0;
++}
++
++/*
++ * ksu_handle_sys_reboot - Manual hook for sys_reboot
++ * Not used in tracepoint mode, stub for SUSFS patch
++ */
++int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
++{
++    return 0;
++}
 diff --git a/kernel/core/init.c b/kernel/core/init.c
 index abcdef1..bcdef12 100644
 --- a/kernel/core/init.c
