@@ -158,6 +158,7 @@ jobs:
       sukisu_ultra_commit: ${{ steps.resolve.outputs.sukisu_ultra_commit }}
       kowsu_commit: ${{ steps.resolve.outputs.kowsu_commit }}
       kazesu_commit: ${{ steps.resolve.outputs.kazesu_commit }}
+      kazesu_tag: ${{ steps.resolve.outputs.kazesu_tag }}
       kernel_patches_commit: ${{ steps.resolve.outputs.kernel_patches_commit }}
       anykernel3_commit: ${{ steps.resolve.outputs.anykernel3_commit }}
       droidspaces_commit: ${{ steps.resolve.outputs.droidspaces_commit }}
@@ -295,9 +296,11 @@ jobs:
             KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git "refs/tags/${KAZESU_TAG}^{}" || true)"
             [ -n "$KAZESU_COMMIT" ] || KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git "refs/tags/${KAZESU_TAG}")"
           else
+            KAZESU_TAG=""
             KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git refs/heads/main)"
           fi
           emit kazesu_commit "$KAZESU_COMMIT"
+          emit kazesu_tag "$KAZESU_TAG"
           if [ "$SCHED_SUSFS" = "true" ]; then
             NEXT_COMMIT="$(resolve_sha https://github.com/pershoot/KernelSU-Next.git refs/heads/dev-susfs)"
           else
@@ -830,6 +833,7 @@ jobs:
       allow_version_mismatch: ${{ inputs.allow_version_mismatch || false }}
       use_cache: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
       page_size: ${{ inputs.page_size || '4k' }}
+      kazesu_tag: ${{ needs.resolve-sources.outputs.kazesu_tag }}
     secrets: inherit
 
   update-verified-pins:

@@ -86,6 +86,11 @@ on:
         required: false
         type: string
         default: "4k"
+      kazesu_tag:
+        description: "KazeSU release tag (e.g., v1.0.1) for kernel integration"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   generate-matrix:
@@ -202,4 +207,5 @@ jobs:
       allow_version_mismatch: ${{ inputs.allow_version_mismatch }}
       use_cache: ${{ inputs.use_cache }}
       page_size: ${{ inputs.page_size }}
+      kazesu_tag: ${{ inputs.kazesu_tag }}
     secrets: inherit

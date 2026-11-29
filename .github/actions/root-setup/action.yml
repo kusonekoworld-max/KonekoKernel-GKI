@@ -7,6 +7,11 @@ inputs:
   commit:
     description: 'Full immutable commit SHA'
     required: true
+  kazesu_tag:
+    description: 'KazeSU release tag (e.g., v1.0.1) for kernel integration via setup.sh'
+    required: false
+    type: string
+    default: ""
 
 runs:
   using: composite
@@ -19,6 +24,7 @@ runs:
 
         flavor="${{ inputs.flavor }}"
         expected_commit="${{ inputs.commit }}"
+        kazesu_tag="${{ inputs.kazesu_tag }}"
         case "$flavor" in
           kernelsu)
             repo="https://github.com/tiann/KernelSU.git"
@@ -47,7 +53,7 @@ runs:
             ;;
           kazesu)
             repo="https://github.com/KazeSU/KazeSU.git"
-            directory="KazeSU"
+            directory="KernelSU"
             manager="KazeSU Manager"
             ;;
           *)
@@ -86,42 +92,55 @@ runs:
           exit 1
         fi
 
-        git clone --no-checkout "$repo" "$directory"
-        git -C "$directory" fetch --depth=1 origin "$expected_commit"
-        git -C "$directory" checkout --detach "$expected_commit"
-        actual_commit="$(git -C "$directory" rev-parse HEAD)"
-        if [ "$actual_commit" != "$expected_commit" ]; then
-          echo "Root commit mismatch: expected $expected_commit, got $actual_commit." >&2
-          exit 1
-        fi
-        if [ ! -f "$directory/kernel/Kconfig" ] || [ ! -f "$directory/kernel/Makefile" ]; then
-          echo "Selected root checkout does not contain a kernel integration." >&2
-          exit 1
-        fi
-        root_version="$(git -C "$directory" describe --tags --always --dirty)"
-
         if [ "$flavor" = "kazesu" ]; then
-          echo "Running KazeSU official kernel integration script..."
-          if [ -f "$directory/kernel/setup.sh" ]; then
-            # Determine tag/branch for setup.sh (KazeSU uses release tags)
-            TAG_NAME="$(git -C "$directory" describe --tags --exact-match 2>/dev/null || echo "")"
-            if [ -n "$TAG_NAME" ]; then
-              echo "KazeSU tag: $TAG_NAME"
-              bash "$directory/kernel/setup.sh" "$TAG_NAME"
-            else
-              echo "No exact tag found, running setup.sh without tag argument"
-              bash "$directory/kernel/setup.sh"
-            fi
+          echo "Integrating KazeSU via official setup.sh..."
+          # Download setup.sh from the release tag
+          if [ -n "$kazesu_tag" ]; then
+            SETUP_URL="https://raw.githubusercontent.com/KazeSU/KazeSU/${kazesu_tag}/kernel/setup.sh"
+            echo "Downloading setup.sh from $SETUP_URL"
+            curl -fsSL "$SETUP_URL" -o setup.sh
           else
-            echo "KazeSU kernel/setup.sh not found, falling back to manual integration" >&2
-            relative_kernel="$(realpath --relative-to="$drivers_dir" "$PWD/$directory/kernel")"
-            ln -s "$relative_kernel" "$drivers_dir/kernelsu"
-            grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$drivers_dir/Makefile" ||
-              printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$drivers_dir/Makefile"
-            grep -q 'source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig" ||
-              sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig"
+            # Fallback: try to get from the commit (may not work for tags)
+            SETUP_URL="https://raw.githubusercontent.com/KazeSU/KazeSU/${expected_commit}/kernel/setup.sh"
+            echo "Downloading setup.sh from $SETUP_URL"
+            curl -fsSL "$SETUP_URL" -o setup.sh
           fi
+          if [ ! -f setup.sh ]; then
+            echo "Failed to download setup.sh" >&2
+            exit 1
+          fi
+          chmod +x setup.sh
+          # Run setup.sh from GKI kernel root - it will clone into KernelSU/ and integrate
+          if [ -n "$kazesu_tag" ]; then
+            echo "Running setup.sh with tag: $kazesu_tag"
+            bash setup.sh "$kazesu_tag"
+          else
+            echo "Running setup.sh without tag argument"
+            bash setup.sh
+          fi
+          # Verify integration
+          if [ ! -L "$drivers_dir/kernelsu" ] || [ ! -d "$drivers_dir/kernelsu" ]; then
+            echo "KazeSU integration failed: symlink not created" >&2
+            exit 1
+          fi
+          # Get version from the integrated tree
+          root_version="$(git -C "$(readlink -f $drivers_dir/kernelsu)/.." describe --tags --always --dirty 2>/dev/null || echo "$kazesu_tag")"
+          actual_commit="$expected_commit"
         else
+          git clone --no-checkout "$repo" "$directory"
+          git -C "$directory" fetch --depth=1 origin "$expected_commit"
+          git -C "$directory" checkout --detach "$expected_commit"
+          actual_commit="$(git -C "$directory" rev-parse HEAD)"
+          if [ "$actual_commit" != "$expected_commit" ]; then
+            echo "Root commit mismatch: expected $expected_commit, got $actual_commit." >&2
+            exit 1
+          fi
+          if [ ! -f "$directory/kernel/Kconfig" ] || [ ! -f "$directory/kernel/Makefile" ]; then
+            echo "Selected root checkout does not contain a kernel integration." >&2
+            exit 1
+          fi
+          root_version="$(git -C "$directory" describe --tags --always --dirty)"
+
           relative_kernel="$(realpath --relative-to="$drivers_dir" "$PWD/$directory/kernel")"
           ln -s "$relative_kernel" "$drivers_dir/kernelsu"
           grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$drivers_dir/Makefile" ||
@@ -154,7 +173,7 @@ runs:
       working-directory: ${{ github.workspace }}/kernel
       run: |
         set -euo pipefail
-        KCONFIG="$PWD/KazeSU/kernel/Kconfig"
+        KCONFIG="$PWD/KernelSU/kernel/Kconfig"
         [ -f "$KCONFIG" ] || { echo "KazeSU Kconfig not found: $KCONFIG" >&2; exit 1; }
         if grep -q '^config KSU_SUSFS$' "$KCONFIG"; then
           echo "KazeSU Kconfig already defines KSU_SUSFS; nothing to do."

@@ -81,6 +81,11 @@ on:
         required: false
         type: string
         default: "4k"
+      kazesu_tag:
+        description: "KazeSU release tag (e.g., v1.0.1) for kernel integration"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build-gki:
@@ -209,6 +214,7 @@ jobs:
       with:
         flavor: ${{ inputs.root_flavor }}
         commit: ${{ inputs.root_commit }}
+        kazesu_tag: ${{ inputs.kazesu_tag }}
 
     - name: Mark No Root build metadata
       if: inputs.root_flavor == 'none'
