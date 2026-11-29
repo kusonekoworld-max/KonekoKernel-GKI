@@ -100,12 +100,35 @@ runs:
         fi
         root_version="$(git -C "$directory" describe --tags --always --dirty)"
 
-        relative_kernel="$(realpath --relative-to="$drivers_dir" "$PWD/$directory/kernel")"
-        ln -s "$relative_kernel" "$drivers_dir/kernelsu"
-        grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$drivers_dir/Makefile" ||
-          printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$drivers_dir/Makefile"
-        grep -q 'source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig" ||
-          sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig"
+        if [ "$flavor" = "kazesu" ]; then
+          echo "Running KazeSU official kernel integration script..."
+          if [ -f "$directory/kernel/setup.sh" ]; then
+            # Determine tag/branch for setup.sh (KazeSU uses release tags)
+            TAG_NAME="$(git -C "$directory" describe --tags --exact-match 2>/dev/null || echo "")"
+            if [ -n "$TAG_NAME" ]; then
+              echo "KazeSU tag: $TAG_NAME"
+              bash "$directory/kernel/setup.sh" "$TAG_NAME"
+            else
+              echo "No exact tag found, running setup.sh without tag argument"
+              bash "$directory/kernel/setup.sh"
+            fi
+          else
+            echo "KazeSU kernel/setup.sh not found, falling back to manual integration" >&2
+            relative_kernel="$(realpath --relative-to="$drivers_dir" "$PWD/$directory/kernel")"
+            ln -s "$relative_kernel" "$drivers_dir/kernelsu"
+            grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$drivers_dir/Makefile" ||
+              printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$drivers_dir/Makefile"
+            grep -q 'source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig" ||
+              sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig"
+          fi
+        else
+          relative_kernel="$(realpath --relative-to="$drivers_dir" "$PWD/$directory/kernel")"
+          ln -s "$relative_kernel" "$drivers_dir/kernelsu"
+          grep -q 'obj-$(CONFIG_KSU) += kernelsu/' "$drivers_dir/Makefile" ||
+            printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$drivers_dir/Makefile"
+          grep -q 'source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig" ||
+            sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' "$drivers_dir/Kconfig"
+        fi
 
         echo "ROOT_IMPLEMENTATION=$flavor" >> "$GITHUB_ENV"
         echo "ROOT_MANAGER=$manager" >> "$GITHUB_ENV"
