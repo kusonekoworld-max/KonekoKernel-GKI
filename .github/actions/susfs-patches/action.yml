@@ -82,10 +82,6 @@ runs:
           echo "Applying task_mmu.c Android 13 5.15 Fake Patch"
           sed -i '/^#include <trace\/hooks\/mm.h>$/d' fs/proc/task_mmu.c
         fi
-        if [ "${{ inputs.sublevel }}" -ge "197" ]; then
-          echo "Fixing security/selinux/status.c context for SUSFS patch"
-          python3 "${{ github.workspace }}/.github/scripts/susfs_selinux_status_context.py" "$PWD"
-        fi
 
     - name: Apply Android 14 6.1 Fake Patches
       shell: bash
@@ -160,12 +156,16 @@ runs:
       shell: bash
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
-        patch -p1 < 50_add_susfs_in_gki-${{ inputs.version }}.patch
-
-        # Restore patch include context: re-insert trace/hooks/* #include lines
-        # that the SUSFS patch expects as hunk context but Google has dropped.
+        # Restore patch include context FIRST (before patch): re-insert trace/hooks/* #include lines
+        # that the SUSFS patch expects as hunk context but Google has dropped / fake patches deleted.
         python3 "${{ github.workspace }}/.github/scripts/susfs_restore_context.py" \
           "50_add_susfs_in_gki-${{ inputs.version }}.patch" "$PWD"
+
+        # Fix security/selinux/status.c context (pre-patch fix for sublevel >= 197)
+        python3 "${{ github.workspace }}/.github/scripts/susfs_selinux_status_context.py" "$PWD"
+
+        # NOW apply the main SUSFS patch
+        patch -p1 < 50_add_susfs_in_gki-${{ inputs.version }}.patch
 
         # The 5.10/5.15/6.1 SUSFS patches widen show_fdinfo() to a 3-argument
         # callback but leave fanotify_fdinfo() at two, which only compiles while
