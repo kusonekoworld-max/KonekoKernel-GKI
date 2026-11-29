@@ -124,6 +124,22 @@ on:
         description: "KPM (Kernel Patch Modules) — KazeSU only"
         type: boolean
         default: true
+      use_io_schedulers:
+        description: "I/O Schedulers (BFQ + Kyber) — better storage responsiveness"
+        type: boolean
+        default: true
+      use_zswap_zstd:
+        description: "zswap + zstd compressor + zram writeback — memory pressure relief"
+        type: boolean
+        default: true
+      use_uclamp:
+        description: "uclamp + Energy Model + Sched MC/SMT — scheduler awareness"
+        type: boolean
+        default: true
+      use_fs_perf:
+        description: "f2fs/ext4 perf configs — metadata performance"
+        type: boolean
+        default: true
       test_release_notes:
         description: "Render release notes preview only (skip all builds + release)"
         type: boolean
@@ -564,6 +580,7 @@ jobs:
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_NTSYNC=true;  F_PTRACE=true; F_UNICODE=true
             F_BPF=true;    F_PERF=false;    F_KPM=true
+            F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
@@ -571,6 +588,8 @@ jobs:
             F_PTRACE="${{ inputs.use_ptrace }}";  F_UNICODE="${{ inputs.use_unicode }}"
             F_BPF="${{ inputs.use_bpf }}";        F_PERF="${{ inputs.use_perf }}"
             F_KPM="${{ inputs.use_kpm }}"
+            F_IO_SCHED="${{ inputs.use_io_schedulers }}";  F_ZSWAP_ZSTD="${{ inputs.use_zswap_zstd }}"
+            F_UCLAMP="${{ inputs.use_uclamp }}";            F_FS_PERF="${{ inputs.use_fs_perf }}"
           fi
 
           FEATURES=""
@@ -585,6 +604,10 @@ jobs:
           [ "$F_BPF" = "true" ] && FEATURES="${FEATURES}BPF+"
           [ "$F_PERF" = "true" ] && FEATURES="${FEATURES}Perf+"
           [ "$F_KPM" = "true" ] && FEATURES="${FEATURES}KPM+"
+          [ "$F_IO_SCHED" = "true" ] && FEATURES="${FEATURES}IOSched+"
+          [ "$F_ZSWAP_ZSTD" = "true" ] && FEATURES="${FEATURES}zswap+zstd+"
+          [ "$F_UCLAMP" = "true" ] && FEATURES="${FEATURES}uclamp+"
+          [ "$F_FS_PERF" = "true" ] && FEATURES="${FEATURES}FSPerf+"
           echo "feature_set=${FEATURES%+}" >> "$GITHUB_OUTPUT"
 
       - name: Clone shared source repos once

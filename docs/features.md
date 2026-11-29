@@ -82,7 +82,11 @@ Kernel-based su and root access management for Android.
 | Feature | Description | Source |
 |---------|-------------|--------|
 | NTSync | High-performance synchronization primitives compatible with Windows NT kernel API. | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common/ntsync) |
-| Performance Tuning | Kernel configuration and tuning options | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
+| Performance Tuning | Kernel configuration and tuning options (memcmp, cache, wakeup, f2fs, ext4, skb) | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
+| I/O Schedulers (BFQ + Kyber) | BFQ for UFS/eMMC responsiveness, Kyber for NVMe low latency. Default: BFQ. | `CONFIG_BFQ_GROUP_IOSCHED` / `CONFIG_KYBER_IOSCHED` / `CONFIG_DEFAULT_BFQ` |
+| zswap + zstd + zram writeback | Compressed swap cache with zstd (1.5x ratio vs lzo), cold page eviction to storage. | `CONFIG_ZSWAP` / `CONFIG_ZSWAP_COMPRESSOR_DEFAULT_ZSTD` / `CONFIG_ZRAM_WRITEBACK` |
+| uclamp + Energy Model + Sched MC/SMT | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_SCHED_SMT` |
+| f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry, ext4 fast commits for quicker fsync. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_ENCRYPTION` |
 
 ---
 

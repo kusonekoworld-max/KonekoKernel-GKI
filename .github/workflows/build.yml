@@ -393,6 +393,34 @@ jobs:
       with:
         kernel_version: ${{ inputs.kernel_version }}
 
+    - name: Enable I/O Schedulers (BFQ + Kyber)
+      if: contains(inputs.feature_set, 'IOSched')
+      uses: ./.github/actions/io-schedulers
+      with:
+        version: ${{ inputs.version }}
+        kernel_version: ${{ inputs.kernel_version }}
+
+    - name: Enable zswap + zstd + zram writeback
+      if: contains(inputs.feature_set, 'zswap+zstd')
+      uses: ./.github/actions/zswap-zstd
+      with:
+        version: ${{ inputs.version }}
+        kernel_version: ${{ inputs.kernel_version }}
+
+    - name: Enable uclamp + Energy Model + Sched MC/SMT
+      if: contains(inputs.feature_set, 'uclamp')
+      uses: ./.github/actions/uclamp
+      with:
+        version: ${{ inputs.version }}
+        kernel_version: ${{ inputs.kernel_version }}
+
+    - name: Enable f2fs/ext4 Performance Configs
+      if: contains(inputs.feature_set, 'FSPerf')
+      uses: ./.github/actions/fs-perf
+      with:
+        version: ${{ inputs.version }}
+        kernel_version: ${{ inputs.kernel_version }}
+
     - name: Setup Misc Configs
       uses: ./.github/actions/misc
 

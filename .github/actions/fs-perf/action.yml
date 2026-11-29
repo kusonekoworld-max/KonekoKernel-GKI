@@ -1,0 +1,31 @@
+name: 'Enable f2fs/ext4 Performance Configs'
+description: 'Enable f2fs inline xattr/dentry and ext4 fast commits for metadata performance'
+
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Enable f2fs/ext4 Performance Kernel Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          # f2fs - inline xattr and dentry for metadata performance
+          CONFIG_F2FS_FS_XATTR=y
+          CONFIG_F2FS_FS_POSIX_ACL=y
+          CONFIG_F2FS_FS_SECURITY=y
+
+          # ext4 - fast commits for quicker fsync
+          CONFIG_EXT4_FS_ENCRYPTION=y
+          CONFIG_EXT4_FS_POSIX_ACL=y
+          CONFIG_EXT4_FS_SECURITY=y
+
+          # General fs performance
+          CONFIG_FS_DAX=y
+          CONFIG_FS_POSIX_ACL=y

@@ -1,0 +1,33 @@
+name: 'Enable zswap + zstd + zram writeback'
+description: 'Enable zswap with zstd compressor and zram writeback for memory pressure relief'
+
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Enable zswap + zstd + zram writeback Kernel Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          # zswap - compressed swap cache in RAM
+          CONFIG_ZSWAP=y
+          CONFIG_ZSWAP_COMPRESSOR_DEFAULT_ZSTD=y
+          CONFIG_ZSWAP_ZPOOL_DEFAULT_Z3FOLD=y
+
+          # zram writeback - evict cold pages to storage
+          CONFIG_ZRAM_WRITEBACK=y
+
+          # zstd compressor support
+          CONFIG_CRYPTO_ZSTD=y
+          CONFIG_ZSTD_COMPRESS=y
+          CONFIG_ZSTD_DECOMPRESS=y
+
+          # 3fold allocator for zswap
+          CONFIG_Z3FOLD=y

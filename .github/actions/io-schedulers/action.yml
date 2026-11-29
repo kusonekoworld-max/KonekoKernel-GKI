@@ -1,0 +1,28 @@
+name: 'Enable I/O Schedulers (BFQ + Kyber)'
+description: 'Enable BFQ and Kyber I/O schedulers for better responsiveness on mobile storage'
+
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Enable I/O Scheduler Kernel Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          # BFQ I/O Scheduler - better latency for mobile UFS/eMMC
+          CONFIG_BFQ_GROUP_IOSCHED=y
+          CONFIG_BFQ_CGROUP_DEBUG=y
+
+          # Kyber I/O Scheduler - low latency for NVMe/SSD
+          CONFIG_KYBER_IOSCHED=y
+
+          # Default to BFQ for mobile workloads
+          CONFIG_DEFAULT_BFQ=y
+          CONFIG_DEFAULT_IOSCHED="bfq"
