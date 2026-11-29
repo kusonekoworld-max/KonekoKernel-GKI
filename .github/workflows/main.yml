@@ -124,26 +124,14 @@ on:
         description: "KPM (Kernel Patch Modules) — KazeSU only"
         type: boolean
         default: true
-      use_io_schedulers:
-        description: "I/O Schedulers (BFQ + Kyber) — better storage responsiveness"
-        type: boolean
-        default: true
-      use_zswap_zstd:
-        description: "zswap + zstd compressor + zram writeback — memory pressure relief"
-        type: boolean
-        default: true
-      use_uclamp:
-        description: "uclamp + Energy Model + Sched MC/SMT — scheduler awareness"
-        type: boolean
-        default: true
-      use_fs_perf:
-        description: "f2fs/ext4 perf configs — metadata performance"
-        type: boolean
-        default: true
-      use_erofs:
-        description: "EROFS with LZ4/ZSTD compression — system/vendor partitions"
-        type: boolean
-        default: true
+      use_perf_tweaks:
+        description: "Performance tweaks (I/O schedulers, zswap+zstd, uclamp, fs perf, EROFS)"
+        type: choice
+        options:
+          - none
+          - basic
+          - full
+        default: full
       test_release_notes:
         description: "Render release notes preview only (skip all builds + release)"
         type: boolean
@@ -584,7 +572,7 @@ jobs:
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_NTSYNC=true;  F_PTRACE=true; F_UNICODE=true
             F_BPF=true;    F_PERF=false;    F_KPM=true
-            F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true; F_EROFS=true
+            F_PERF_TWEAKS="full"
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
@@ -592,10 +580,14 @@ jobs:
             F_PTRACE="${{ inputs.use_ptrace }}";  F_UNICODE="${{ inputs.use_unicode }}"
             F_BPF="${{ inputs.use_bpf }}";        F_PERF="${{ inputs.use_perf }}"
             F_KPM="${{ inputs.use_kpm }}"
-            F_IO_SCHED="${{ inputs.use_io_schedulers }}";  F_ZSWAP_ZSTD="${{ inputs.use_zswap_zstd }}"
-            F_UCLAMP="${{ inputs.use_uclamp }}";            F_FS_PERF="${{ inputs.use_fs_perf }}"
-            F_EROFS="${{ inputs.use_erofs }}"
+            F_PERF_TWEAKS="${{ inputs.use_perf_tweaks }}"
           fi
+
+          case "$F_PERF_TWEAKS" in
+            full)  F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true; F_EROFS=true ;;
+            basic) F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=false; F_EROFS=false ;;
+            *)     F_IO_SCHED=false; F_ZSWAP_ZSTD=false; F_UCLAMP=false; F_FS_PERF=false; F_EROFS=false ;;
+          esac
 
           FEATURES=""
           [ "$F_SUSFS" = "true" ] && FEATURES="${FEATURES}SUSFS+"
