@@ -208,6 +208,41 @@ jobs:
         echo "ERROR: KowSU does not work together with SUSFS — re-run with SUSFS off." >&2
         exit 1
 
+    - name: Resolve SUSFS commit
+      id: susfs-cm
+      shell: bash
+      run: |
+        set -euo pipefail
+        # KernelSU-Next (next) always uses the latest susfs4ksu gki branch tip so
+        # SUSFS stays API-matched to the always-latest KernelSU-Next tree. All
+        # other roots (kernelsu, resukisu, sukisu-ultra, kazesu) use the pinned
+        # verified SUSFS commit.
+        if [ "${{ inputs.root_flavor }}" = "next" ]; then
+          BRANCH="gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}"
+          SUSFS_COMMIT="$(git ls-remote https://gitlab.com/simonpunk/susfs4ksu.git "refs/heads/${BRANCH}" | cut -f1)"
+          echo "KernelSU-Next: resolving SUSFS at latest on ${BRANCH} -> ${SUSFS_COMMIT}"
+        else
+          SUSFS_COMMIT="${{ inputs.susfs_commit }}"
+          echo "Using pinned SUSFS commit: ${SUSFS_COMMIT}"
+        fi
+        echo "commit=${SUSFS_COMMIT}" >> "$GITHUB_OUTPUT"
+
+    - name: SUSFS (KazeSU, before root integration)
+      # KazeSU's setup.sh must run after susfs.h/susfs_def.h are in the tree and
+      # after fs/susfs.c is patched. susfs_compat.c then bridges the KSU hooks
+      # that fs/susfs.c references. This intentionally runs before root-setup so
+      # KazeSU integrates against the real SUSFS headers instead of stubbing them.
+      if: inputs.root_flavor == 'kazesu' && (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All')
+      uses: ./.github/actions/susfs
+      with:
+        susfs_commit: ${{ steps.susfs-cm.outputs.commit }}
+        version: ${{ inputs.version }}
+        android_version: ${{ inputs.android_version }}
+        kernel_version: ${{ inputs.kernel_version }}
+        os_patch_level: ${{ inputs.os_patch_level }}
+        sublevel: ${{ steps.extract.outputs.sublevel }}
+        root_flavor: ${{ inputs.root_flavor }}
+
     - name: Setup Selected Root Implementation
       if: inputs.root_flavor != '' && inputs.root_flavor != 'none'
       uses: ./.github/actions/root-setup
@@ -215,6 +250,8 @@ jobs:
         flavor: ${{ inputs.root_flavor }}
         commit: ${{ inputs.root_commit }}
         kazesu_tag: ${{ inputs.kazesu_tag }}
+        kpm: ${{ contains(inputs.feature_set, 'KPM') || inputs.feature_set == 'All' }}
+        susfs: ${{ contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All' }}
 
     - name: Mark No Root build metadata
       if: inputs.root_flavor == 'none'
@@ -275,27 +312,11 @@ jobs:
           CONFIG_KSU_SUSFS_OPEN_REDIRECT=n
           CONFIG_KSU_SUSFS_SUS_MAP=n
 
-    - name: Resolve SUSFS commit
-      id: susfs-cm
-      shell: bash
-      run: |
-        set -euo pipefail
-        # KernelSU-Next (next) always uses the latest susfs4ksu gki branch tip so
-        # SUSFS stays API-matched to the always-latest KernelSU-Next tree. All
-        # other roots (kernelsu, resukisu, sukisu-ultra, kazesu) use the pinned
-        # verified SUSFS commit.
-        if [ "${{ inputs.root_flavor }}" = "next" ]; then
-          BRANCH="gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}"
-          SUSFS_COMMIT="$(git ls-remote https://gitlab.com/simonpunk/susfs4ksu.git "refs/heads/${BRANCH}" | cut -f1)"
-          echo "KernelSU-Next: resolving SUSFS at latest on ${BRANCH} -> ${SUSFS_COMMIT}"
-        else
-          SUSFS_COMMIT="${{ inputs.susfs_commit }}"
-          echo "Using pinned SUSFS commit: ${SUSFS_COMMIT}"
-        fi
-        echo "commit=${SUSFS_COMMIT}" >> "$GITHUB_OUTPUT"
-
     - name: SUSFS
-      if: contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All'
+      # KazeSU already ran the SUSFS action before root integration. Every other
+      # flavor needs its root checkout first (kernelsu's 10_enable patch lives in
+      # kernel/KernelSU), so the action runs here for them.
+      if: inputs.root_flavor != 'kazesu' && (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All')
       uses: ./.github/actions/susfs
       with:
         susfs_commit: ${{ steps.susfs-cm.outputs.commit }}
@@ -572,6 +593,68 @@ jobs:
       with:
         version: ${{ inputs.version }}
         page_size: ${{ inputs.page_size }}
+
+    - name: Patch Image with KernelPatch (KPM)
+      # Must run after compilation and before AnyKernel3 is uploaded/packaged.
+      # build-kernel copies the freshly built Image into AnyKernel3, so patching
+      # that copy is what gets flashed.
+      if: inputs.root_flavor == 'kazesu' && (contains(inputs.feature_set, 'KPM') || inputs.feature_set == 'All')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+
+        TARGET=""
+        for candidate in \
+          "${{ github.workspace }}/AnyKernel3/Image" \
+          "/home/runner/out/dist/Image" \
+          "/home/runner/out/Image"; do
+          if [ -f "$candidate" ]; then TARGET="$candidate"; break; fi
+        done
+        if [ -z "$TARGET" ]; then
+          echo "ERROR: no built Image found to patch with KPM" >&2
+          exit 1
+        fi
+        echo "Patching Image for KPM: $TARGET"
+
+        WORK="$(mktemp -d)"
+        trap 'rm -rf "$WORK"' EXIT
+        cd "$WORK"
+
+        REL_JSON="$(curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+          -H "Authorization: Bearer ${GH_TOKEN}" \
+          -H "Accept: application/vnd.github+json" \
+          https://api.github.com/repos/SukiSU-Ultra/SukiSU_KernelPatch_patch/releases/latest)"
+        REL_TAG="$(jq -r '.tag_name // empty' <<< "$REL_JSON")"
+        [ -n "$REL_TAG" ] || { echo "ERROR: could not resolve latest KernelPatch release" >&2; exit 1; }
+
+        asset_url() {
+          jq -r --arg name "$1" '.assets[] | select(.name == $name) | .browser_download_url' <<< "$REL_JSON" | head -n1
+        }
+        KTOOLS_URL="$(asset_url kptools-linux)"
+        KPIMG_URL="$(asset_url kpimg-android)"
+        [ -n "$KPIMG_URL" ] || KPIMG_URL="$(asset_url kpimg)"
+        [ -n "$KTOOLS_URL" ] || { echo "ERROR: kptools-linux asset missing in ${REL_TAG}" >&2; exit 1; }
+        [ -n "$KPIMG_URL" ] || { echo "ERROR: kpimg/kpimg-android asset missing in ${REL_TAG}" >&2; exit 1; }
+        echo "Using KernelPatch ${REL_TAG}"
+
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o kptools "$KTOOLS_URL"
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o kpimg "$KPIMG_URL"
+        chmod +x kptools
+
+        cp -f "$TARGET" Image
+        ./kptools -p -i Image -k kpimg -o Image.patched
+        mv Image.patched Image
+
+        cp -f Image "$TARGET"
+        # Keep the build output copy in sync when it exists.
+        for other in "/home/runner/out/dist/Image" "/home/runner/out/Image"; do
+          if [ -f "$other" ] && [ "$other" != "$TARGET" ]; then
+            cp -f Image "$other"
+          fi
+        done
+        echo "KPM Image patch applied (patched size: $(stat -c%s "$TARGET") bytes)"
 
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats

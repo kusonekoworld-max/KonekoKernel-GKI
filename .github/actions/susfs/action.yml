@@ -21,7 +21,7 @@ inputs:
     description: 'Kernel sublevel'
     required: true
   root_flavor:
-    description: 'Selected root implementation (kernelsu / next / resukisu / sukisu-ultra / kazesu). KernelSU (tiann main) needs the 10_enable_susfs_for_ksu patch; KazeSU skips the main patch (has its own KernelSU hooks); other flavors receive the main SUSFS patch.'
+    description: 'Selected root implementation (kernelsu / next / resukisu / sukisu-ultra / kazesu). KernelSU (tiann main) needs the 10_enable_susfs_for_ksu patch. KazeSU receives the main SUSFS patch before its setup.sh integration; susfs_compat.c bridges the KernelSU hooks that fs/susfs.c references.'
     required: false
     default: ""
 
@@ -57,12 +57,16 @@ runs:
       uses: ./.github/actions/susfs-config
 
     - name: Apply SUSFS Patches
+      # KazeSU also needs the main patch: it supplies fs/susfs.c and the
+      # kernel-wide hooks, while susfs_compat.c provides the KSU symbols it
+      # references. The patch is applied before setup.sh so KazeSU integrates
+      # against the real susfs.h headers.
       uses: ./.github/actions/susfs-patches
       with:
         version: ${{ inputs.version }}
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
-        skip_main_patch: ${{ inputs.root_flavor == 'kazesu' }}
+        skip_main_patch: "false"
 
     - name: Revert SUSFS Fake Patches
       uses: ./.github/actions/susfs-revert-patches
@@ -70,4 +74,4 @@ runs:
         version: ${{ inputs.version }}
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
-        skip_main_patch: ${{ inputs.root_flavor == 'kazesu' }}
+        skip_main_patch: "false"

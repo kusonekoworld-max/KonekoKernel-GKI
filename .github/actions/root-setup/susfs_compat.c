@@ -11,6 +11,8 @@
 #include <linux/jump_label.h>
 #include <linux/static_key.h>
 #include <linux/fs.h>
+#include <linux/security.h>
+#include <linux/string.h>
 #include <linux/sched/task.h>
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
@@ -29,10 +31,6 @@
 /* ksu_su_compat_enabled - KazeSU always has su_compat enabled (true) */
 struct static_key_true ksu_su_compat_enabled = 
     { .key = { .enabled = ATOMIC_INIT(1) } };
-
-/* susfs_is_sdcard_android_data_not_decrypted - KazeSU doesn't track this, always false */
-struct static_key_true susfs_is_sdcard_android_data_not_decrypted = 
-    { .key = { .enabled = ATOMIC_INIT(0) } };
 
 /* ksu_is_input_hook_enabled - KazeSU uses tracepoint hooking, not input hook */
 struct static_key_true ksu_is_input_hook_enabled = 
@@ -102,23 +100,33 @@ int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_ptr,
 }
 
 /*
- * ksu_handle_execveat - Already defined in sucompat.c for tracepoint mode
- * This is just a forward declaration for SUSFS patch
+ * ksu_handle_execveat - Manual-hook entry point for the SUSFS patch.
+ * KazeSU only provides this in manual-hook builds; in tracepoint builds the
+ * SUSFS call site still needs the symbol, so keep a weak no-op fallback.
  */
-extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
-    void *envp, int *flags);
+int __weak ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
+    void *envp, int *flags)
+{
+    return 0;
+}
 
 /*
- * ksu_handle_execveat_sucompat - Already defined in sucompat.c
- * Returns long per sucompat.h
+ * ksu_handle_execveat_sucompat - SUSFS patch ABI (five arguments).
+ * KazeSU's tracepoint entry point has a different prototype
+ * (filename, syscall nr, pt_regs) and is renamed to
+ * kaze_handle_execveat_sucompat by the integration step.
  */
-extern long ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs);
+int __weak ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr, void *argv,
+    void *envp, int *flags)
+{
+    return 0;
+}
 
 /*
  * ksu_handle_faccessat - Manual hook for faccessat
  * Not used in tracepoint mode, stub for SUSFS patch
  */
-int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *__unused_flags)
+int __weak ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *__unused_flags)
 {
     return 0;
 }
@@ -127,7 +135,7 @@ int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *_
  * ksu_handle_stat - Manual hook for stat
  * Not used in tracepoint mode, stub for SUSFS patch
  */
-int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
+int __weak ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
 {
     return 0;
 }
@@ -136,7 +144,7 @@ int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
  * ksu_handle_vfs_fstat - Manual hook for vfs_fstat
  * Not used in tracepoint mode, stub for SUSFS patch
  */
-void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr)
+void __weak ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr)
 {
 }
 
@@ -162,17 +170,49 @@ int __weak ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
  * ksu_handle_sys_reboot - Manual hook for sys_reboot
  * Not used in tracepoint mode, stub for SUSFS patch
  */
-int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
+int __weak ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
 {
     return 0;
 }
 
 /*
+ * SIDs used by the SUSFS AVC log spoofer. KazeSU's SELinux layer resolves
+ * the same contexts during cache_sid(); these globals are updated from there
+ * via susfs_set_batch_sid().
+ */
+u32 susfs_ksu_sid __read_mostly = 0;
+u32 susfs_priv_app_sid __read_mostly = 0;
+
+void susfs_set_batch_sid(void)
+{
+    int err;
+    const char *priv_app = "u:r:priv_app:s0:c512,c768";
+
+    err = security_secctx_to_secid(KERNEL_SU_CONTEXT,
+                                   strlen(KERNEL_SU_CONTEXT),
+                                   &susfs_ksu_sid);
+    if (err)
+        susfs_ksu_sid = 0;
+
+    err = security_secctx_to_secid(priv_app, strlen(priv_app),
+                                   &susfs_priv_app_sid);
+    if (err)
+        susfs_priv_app_sid = 0;
+
+    pr_info("SUSFS: ksu_sid=%u priv_app_sid=%u\n",
+            susfs_ksu_sid, susfs_priv_app_sid);
+}
+
+/*
  * susfs_init - Initialize SUSFS for KazeSU
  * Called from kernelsu_init() in init.c
- * Sets up static keys and hooks required by SUSFS
+ * Sets up static keys and hooks required by SUSFS.
+ *
+ * fs/susfs.c provides the real (strong) susfs_init() now that the main SUSFS
+ * patch is applied. Keep this weak fallback so a tree that includes the compat
+ * layer without fs/susfs.c still links.
  */
-void __init susfs_init(void)
+void __init __weak susfs_init(void)
 {
     pr_info("SUSFS: Initializing SUSFS for KazeSU\n");
     

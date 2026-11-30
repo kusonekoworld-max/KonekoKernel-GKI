@@ -12,6 +12,16 @@ inputs:
     required: false
     type: string
     default: ""
+  kpm:
+    description: 'Enable KPM (Kernel Patch Modules) support in the KazeSU tree'
+    required: false
+    type: boolean
+    default: true
+  susfs:
+    description: 'Whether the SUSFS main patch was applied before root integration'
+    required: false
+    type: boolean
+    default: true
 
 runs:
   using: composite
@@ -132,6 +142,7 @@ runs:
           KAZESU_KERNEL_DIR="$(readlink -f $drivers_dir/kernelsu)/.."
           echo "Applying KazeSU SUSFS compatibility layer..."
           cd "$KAZESU_KERNEL_DIR"
+          if [ "${{ inputs.susfs }}" = "true" ]; then
           # 1b) Rename upstream ksu_su_compat_enabled to ksu_su_compat_enabled_bool to avoid
           # duplicate symbol with susfs_compat.c's static_key_true definition.
           # The SUSFS patch expects ksu_su_compat_enabled as struct static_key_true.
@@ -182,13 +193,56 @@ runs:
             echo "Added susfs_compat.o to Kbuild"
           fi
 
-          # 5) Force CONFIG_KSU=y for SUSFS symbol visibility (built-in, not module)
-          # This ensures susfs_compat symbols are in vmlinux, not a .ko
-          if [ -f kernel/common/arch/arm64/configs/gki_defconfig ]; then
-            if ! grep -q '^CONFIG_KSU=y' kernel/common/arch/arm64/configs/gki_defconfig; then
-              echo "CONFIG_KSU=y" >> kernel/common/arch/arm64/configs/gki_defconfig
-              echo "Forced CONFIG_KSU=y in gki_defconfig for SUSFS symbol visibility"
-            fi
+          # 5) Rename KazeSU hook entry points whose ABI differs from the main
+          # SUSFS patch. The compat layer supplies the SUSFS ABI, while
+          # KazeSU's tracepoint path keeps calling the renamed originals.
+          rename_symbol() {
+            local old="$1" new="$2"
+            shift 2
+            for f in "$@"; do
+              [ -f "$f" ] || continue
+              sed -i "s/\b${old}\b/${new}/g" "$f"
+            done
+          }
+          rename_symbol ksu_handle_execveat_sucompat kaze_handle_execveat_sucompat \
+            kernel/feature/sucompat.c kernel/feature/sucompat.h kernel/hook/syscall_event_bridge.c
+          rename_symbol ksu_handle_setresuid kaze_handle_setresuid \
+            kernel/hook/setuid_hook.c kernel/hook/setuid_hook.h kernel/hook/lsm_hooks.c \
+            kernel/hook/syscall_event_bridge.c
+          rename_symbol ksu_handle_sys_read kaze_handle_sys_read \
+            kernel/runtime/ksud_integration.c kernel/runtime/ksud.h
+          rename_symbol ksu_handle_faccessat kaze_handle_faccessat \
+            kernel/feature/sucompat.c kernel/feature/sucompat.h
+          rename_symbol ksu_handle_stat kaze_handle_stat \
+            kernel/feature/sucompat.c kernel/feature/sucompat.h
+
+          # 6) The main SUSFS patch's selinuxfs/status hooks reference KazeSU's
+          # selinux_hide state directly, so expose the previously static
+          # symbols with the expected linkage.
+          SELINUX_HIDE=kernel/feature/selinux_hide.c
+          if [ -f "$SELINUX_HIDE" ]; then
+            sed -i 's/^static bool ksu_selinux_hide_enabled __read_mostly = false;$/bool ksu_selinux_hide_enabled __read_mostly = false;/' "$SELINUX_HIDE"
+            sed -i 's/^static bool ksu_selinux_hide_running __read_mostly = false;$/bool ksu_selinux_hide_running __read_mostly = false;/' "$SELINUX_HIDE"
+            sed -i 's/^static DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);$/DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);/' "$SELINUX_HIDE"
+            sed -i 's/^static struct page \*fake_status = NULL;$/struct page *fake_status = NULL;/' "$SELINUX_HIDE"
+            sed -i 's/^static void initialize_fake_status()$/void initialize_fake_status(void)/' "$SELINUX_HIDE"
+            echo "Exposed selinux_hide state for SUSFS"
+          fi
+
+          # 7) Resolve the SIDs used by the SUSFS AVC log spoofer once the
+          # policy is loaded (cache_sid() is called from post-fs-data).
+          if [ -f kernel/selinux/selinux.c ] && ! grep -q 'susfs_set_batch_sid' kernel/selinux/selinux.c; then
+            sed -i '/^void cache_sid(void)$/i extern void susfs_set_batch_sid(void);' kernel/selinux/selinux.c
+            awk '
+              /^void cache_sid\(void\)$/ { in_cache_sid = 1; print; next }
+              in_cache_sid && /^    int err;$/ { print; print "    susfs_set_batch_sid();"; in_cache_sid = 0; next }
+              { print }
+            ' kernel/selinux/selinux.c > kernel/selinux/selinux.c.tmp
+            mv kernel/selinux/selinux.c.tmp kernel/selinux/selinux.c
+            echo "Hooked cache_sid() to initialize SUSFS AVC SIDs"
+          fi
+          else
+            echo "SUSFS not selected; skipping KazeSU SUSFS compatibility layer."
           fi
         else
           git clone --no-checkout "$repo" "$directory"
@@ -232,7 +286,7 @@ runs:
       # SUSFS silently missing from every KazeSU build. Mirror the symbol set
       # susfs4ksu's 10_enable_susfs_for_ksu.patch adds for tiann's tree so the
       # susfs-config defconfig lines resolve against real symbols.
-      if: inputs.flavor == 'kazesu'
+      if: inputs.flavor == 'kazesu' && inputs.susfs == 'true'
       shell: bash
       working-directory: ${{ github.workspace }}/kernel
       run: |
@@ -310,13 +364,15 @@ runs:
 
     - name: Enable KPM for KazeSU
       # KPM (Kernel Patch Modules, APatch/KernelPatch-based) is built into the
-      # KazeSU kernel tree behind CONFIG_KPM; the Kconfig entry itself selects
-      # CONFIG_KALLSYMS and CONFIG_KALLSYMS_ALL.
-      if: inputs.flavor == 'kazesu'
+      # KazeSU kernel tree behind CONFIG_KPM. Enable the kallsyms dependencies
+      # explicitly so they cannot be dropped by a later defconfig pass.
+      if: inputs.flavor == 'kazesu' && inputs.kpm == 'true'
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
           CONFIG_KPM=y
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
 
     - name: Soften KernelSU-Next Kbuild config guard for mrproper
       if: inputs.flavor == 'next'
