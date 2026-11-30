@@ -10,13 +10,17 @@ inputs:
   os_patch_level:
     description: 'OS patch level (e.g., 2024-07)'
     required: true
+  skip_main_patch:
+    description: 'Skip revert if main patch was skipped (fake patches not applied)'
+    required: false
+    default: "false"
 
 runs:
   using: "composite"
   steps:
     - name: Revert Android 12 5.10 Fake Patches
       shell: bash
-      if: inputs.version == 'android12-5.10'
+      if: inputs.version == 'android12-5.10' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         if [ "${{ inputs.sublevel }}" -le "43" ]; then
@@ -26,13 +30,13 @@ runs:
 
     - name: Revert Android 13 5.10 Fake Patches
       shell: bash
-      if: inputs.version == 'android13-5.10'
+      if: inputs.version == 'android13-5.10' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
 
     - name: Revert Android 13 5.15 Fake Patches
       shell: bash
-      if: inputs.version == 'android13-5.15'
+      if: inputs.version == 'android13-5.15' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         if [ "${{ inputs.sublevel }}" -le "41" ]; then
@@ -54,7 +58,7 @@ runs:
 
     - name: Revert Android 14 6.1 Fake Patches
       shell: bash
-      if: inputs.version == 'android14-6.1'
+      if: inputs.version == 'android14-6.1' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         if [ "${{ inputs.sublevel }}" -le "25" ]; then
@@ -73,7 +77,7 @@ runs:
 
     - name: Revert Android 15 6.6 Fake Patches
       shell: bash
-      if: inputs.version == 'android15-6.6'
+      if: inputs.version == 'android15-6.6' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Reverting 6.6 Fake Patches"
@@ -88,7 +92,7 @@ runs:
 
     - name: Revert Android 16 6.12 Fake Patches
       shell: bash
-      if: inputs.version == 'android16-6.12'
+      if: inputs.version == 'android16-6.12' && inputs.skip_main_patch != 'true'
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "Reverting 6.12 Fake Patches"

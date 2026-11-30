@@ -60,6 +60,15 @@ DEFINE_STATIC_KEY_FALSE(ksu_is_input_hook_enabled);
 DEFINE_STATIC_KEY_FALSE(ksu_is_init_rc_hook_enabled);
 
 /*
+ * ksu_handle_input_handle_event - Input hook handler for SUSFS
+ * Not implemented in KazeSU tracepoint mode, stub for SUSFS patch
+ */
+int __weak ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value)
+{
+    return 0;
+}
+
+/*
  * ksu_handle_post_execveat_sucompat - Post-execveat handling for su_compat
  * Not implemented in KazeSU tracepoint mode
  */
@@ -124,6 +133,14 @@ int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
  * Not used in tracepoint mode, stub for SUSFS patch
  */
 void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr)
+{
+}
+
+/*
+ * ksu_handle_sys_read - Manual hook for sys_read
+ * Only used in manual hook mode (CONFIG_KSU_MANUAL_HOOK), stub for SUSFS patch
+ */
+void __weak ksu_handle_sys_read(unsigned int fd)
 {
 }
 

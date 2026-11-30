@@ -70,3 +70,4 @@ runs:
         version: ${{ inputs.version }}
         sublevel: ${{ inputs.sublevel }}
         os_patch_level: ${{ inputs.os_patch_level }}
+        skip_main_patch: ${{ inputs.root_flavor == 'kazesu' }}
