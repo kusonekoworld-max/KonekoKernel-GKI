@@ -140,6 +140,14 @@ runs:
           fi
           echo "Copied kernel/feature/susfs_compat.c"
 
+          # 1b) Make ksu_su_compat_enabled static in sucompat.c to avoid duplicate symbol
+          # with our static_key_true definition in susfs_compat.c. SUSFS patch expects
+          # ksu_su_compat_enabled as struct static_key_true in kernel/common/fs/susfs.c
+          if [ -f kernel/feature/sucompat.c ]; then
+            sed -i 's/^bool ksu_su_compat_enabled __read_mostly = true;$/static bool ksu_su_compat_enabled __read_mostly = true;/' kernel/feature/sucompat.c
+            echo "Made ksu_su_compat_enabled static in sucompat.c"
+          fi
+
           # 2) Add #include <linux/susfs.h> to init.c after moduleparam.h
           if ! grep -q '#include <linux/susfs.h>' kernel/core/init.c; then
             sed -i '/^#include <linux\/moduleparam.h>$/a #include <linux/susfs.h>' kernel/core/init.c
