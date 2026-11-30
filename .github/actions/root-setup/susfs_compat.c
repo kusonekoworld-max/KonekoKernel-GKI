@@ -19,15 +19,6 @@
 #include "klog.h"
 
 /*
- * susfs_is_current_proc_no_su - Check if current process is marked as no-su
- * This mirrors the susfs_def.h inline function but exported for module use
- */
-bool susfs_is_current_proc_no_su(void)
-{
-    return test_thread_flag(TIF_PROC_NO_SU);
-}
-
-/*
  * susfs_is_sdcard_android_data_not_decrypted - Check if sdcard is not decrypted
  * KazeSU doesn't track this state, return false (decrypted)
  */
@@ -60,13 +51,13 @@ extern bool __ksu_is_allow_uid_for_current(uid_t uid);
  * ksu_is_input_hook_enabled - Input hook static key
  * KazeSU uses tracepoint hooking, not input hook, so this is always false
  */
-struct static_key_true ksu_is_input_hook_enabled = STATIC_KEY_TRUE_INIT_FALSE;
+DEFINE_STATIC_KEY_FALSE(ksu_is_input_hook_enabled);
 
 /*
  * ksu_is_init_rc_hook_enabled - Init rc hook static key
  * KazeSU uses tracepoint hooking, not init rc hook
  */
-struct static_key_true ksu_is_init_rc_hook_enabled = STATIC_KEY_TRUE_INIT_FALSE;
+DEFINE_STATIC_KEY_FALSE(ksu_is_init_rc_hook_enabled);
 
 /*
  * ksu_handle_post_execveat_sucompat - Post-execveat handling for su_compat
@@ -82,7 +73,7 @@ int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr, v
  * ksu_setup_preinit_file - Setup preinit file
  * Not implemented in KazeSU
  */
-int ksu_setup_preinit_file(struct filename **filename_ptr, struct user_arg_ptr *argv_user)
+int ksu_setup_preinit_file(struct filename **filename_ptr, void *argv_user)
 {
     return 0;
 }
@@ -106,8 +97,9 @@ extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *ar
 
 /*
  * ksu_handle_execveat_sucompat - Already defined in sucompat.c
+ * Returns long per sucompat.h
  */
-extern int ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs);
+extern long ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs);
 
 /*
  * ksu_handle_faccessat - Manual hook for faccessat
