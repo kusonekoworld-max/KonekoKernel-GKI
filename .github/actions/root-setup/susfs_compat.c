@@ -33,13 +33,16 @@ static inline bool ksu_su_compat_enabled_key_func(void) { return ksu_su_compat_e
 #define ksu_su_compat_enabled ksu_su_compat_enabled_key_func()
 
 /* susfs_is_sdcard_android_data_not_decrypted - KazeSU doesn't track this, always false */
-DEFINE_STATIC_KEY_FALSE(susfs_is_sdcard_android_data_not_decrypted);
+struct static_key_true susfs_is_sdcard_android_data_not_decrypted = 
+    { .key = { .enabled = ATOMIC_INIT(0) } };
 
 /* ksu_is_input_hook_enabled - KazeSU uses tracepoint hooking, not input hook */
-DEFINE_STATIC_KEY_FALSE(ksu_is_input_hook_enabled);
+struct static_key_true ksu_is_input_hook_enabled = 
+    { .key = { .enabled = ATOMIC_INIT(0) } };
 
 /* ksu_is_init_rc_hook_enabled - KazeSU uses tracepoint hooking, not init rc hook */
-DEFINE_STATIC_KEY_FALSE(ksu_is_init_rc_hook_enabled);
+struct static_key_true ksu_is_init_rc_hook_enabled = 
+    { .key = { .enabled = ATOMIC_INIT(0) } };
 
 /*
  * ============================================================
