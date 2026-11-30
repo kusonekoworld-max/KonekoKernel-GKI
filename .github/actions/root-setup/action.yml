@@ -215,6 +215,12 @@ runs:
             kernel/feature/sucompat.c kernel/feature/sucompat.h
           rename_symbol ksu_handle_stat kaze_handle_stat \
             kernel/feature/sucompat.c kernel/feature/sucompat.h
+          # The main SUSFS patch calls ksu_handle_sys_reboot from
+          # SYSCALL_DEFINE4(reboot). KazeSU also owns that symbol, but only
+          # handles KSU_INSTALL_MAGIC2. Rename it so susfs_compat.c can provide
+          # the SUSFS_MAGIC dispatcher and delegate the KernelSU magic back.
+          rename_symbol ksu_handle_sys_reboot kaze_handle_sys_reboot \
+            kernel/supercall/supercall.c kernel/supercall/supercall.h
 
           # 6) The main SUSFS patch's selinuxfs/status hooks reference KazeSU's
           # selinux_hide state directly, so expose the previously static

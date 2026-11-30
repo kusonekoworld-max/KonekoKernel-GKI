@@ -14,12 +14,15 @@
 #include <linux/security.h>
 #include <linux/string.h>
 #include <linux/sched/task.h>
+#include <linux/uaccess.h>
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
 
 #include "policy/allowlist.h"
 #include "feature/sucompat.h"
 #include "selinux/selinux.h"
+#include "supercall/supercall.h"
+#include "uapi/supercall.h"
 #include "klog.h"
 
 /*
@@ -167,12 +170,105 @@ int __weak ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 }
 
 /*
- * ksu_handle_sys_reboot - Manual hook for sys_reboot
- * Not used in tracepoint mode, stub for SUSFS patch
+ * ksu_handle_sys_reboot - SUSFS supercall dispatcher.
+ *
+ * The main SUSFS patch hooks SYSCALL_DEFINE4(reboot) and calls this entry
+ * point for every reboot syscall. KazeSU's own install-fd handler is renamed
+ * to kaze_handle_sys_reboot by the integration step, so this function owns the
+ * SUSFS_MAGIC command space while the original handler keeps the KernelSU
+ * magic.
+ *
+ * Without this dispatcher the SUSFS SHOW_VERSION command never reaches
+ * fs/susfs.c: the manager's `ksud susfs status` sees ERR_CMD_NOT_SUPPORTED and
+ * reports SUSFS as unsupported even though the kernel was patched.
+ *
+ * In tracepoint builds the KSU install-fd magic is already handled by the
+ * reboot kprobe, so returning -EINVAL lets kernel/reboot.c continue the normal
+ * flow without installing a second fd. Manual-hook builds still need to call
+ * KazeSU's handler directly because they have no kprobe.
  */
-int __weak ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
+int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
 {
-    return 0;
+    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC &&
+        current_uid().val == 0) {
+        switch (cmd) {
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+        case CMD_SUSFS_ADD_SUS_PATH:
+            susfs_add_sus_path(arg);
+            return 0;
+        case CMD_SUSFS_ADD_SUS_PATH_LOOP:
+            susfs_add_sus_path_loop(arg);
+            return 0;
+        case CMD_SUSFS_SET_SUS_PATH_UID_FILTER:
+            susfs_set_sus_path_uid_filter(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        case CMD_SUSFS_HIDE_SUS_MNTS_FOR_NON_SU_PROCS:
+            susfs_set_hide_sus_mnts_for_non_su_procs(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+        case CMD_SUSFS_ADD_SUS_KSTAT:
+        case CMD_SUSFS_ADD_SUS_KSTAT_STATICALLY:
+            susfs_add_sus_kstat(arg);
+            return 0;
+        case CMD_SUSFS_UPDATE_SUS_KSTAT:
+            susfs_update_sus_kstat(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_SPOOF_UNAME
+        case CMD_SUSFS_SET_UNAME:
+            susfs_set_uname(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_ENABLE_LOG
+        case CMD_SUSFS_ENABLE_LOG:
+            susfs_enable_log(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+        case CMD_SUSFS_SET_CMDLINE_OR_BOOTCONFIG:
+            susfs_set_cmdline_or_bootconfig(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
+        case CMD_SUSFS_ADD_OPEN_REDIRECT:
+            susfs_add_open_redirect(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+        case CMD_SUSFS_ADD_SUS_MAP:
+            susfs_add_sus_map(arg);
+            return 0;
+#endif
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+        case CMD_SUSFS_SET_PRIORITY_UID_FILTER:
+            susfs_set_priority_uid_filter(arg);
+            return 0;
+#endif
+        case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING:
+            susfs_set_avc_log_spoofing(arg);
+            return 0;
+        case CMD_SUSFS_SHOW_ENABLED_FEATURES:
+            susfs_get_enabled_features(arg);
+            return 0;
+        case CMD_SUSFS_SHOW_VARIANT:
+            susfs_show_variant(arg);
+            return 0;
+        case CMD_SUSFS_SHOW_VERSION:
+            susfs_show_version(arg);
+            return 0;
+        default:
+            return -EINVAL;
+        }
+    }
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+    return kaze_handle_sys_reboot(magic1, magic2, cmd, arg);
+#else
+    return -EINVAL;
+#endif
 }
 
 /*
