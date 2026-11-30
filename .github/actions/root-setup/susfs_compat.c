@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * SUSFS compatibility layer for KazeSU
- * Provides the functions expected by the main SUSFS patch
+ * Provides the functions and variables expected by the main SUSFS patch.
+ * The SUSFS patch was written for tiann/KernelSU which uses static_key_true
+ * for feature flags. KazeSU uses plain bools, so we bridge the difference.
  */
 #include <linux/version.h>
 #include <linux/sched.h>
@@ -19,13 +21,31 @@
 #include "klog.h"
 
 /*
- * susfs_is_sdcard_android_data_not_decrypted - Check if sdcard is not decrypted
- * KazeSU doesn't track this state, return false (decrypted)
+ * ============================================================
+ * Static key bridges: SUSFS expects static_key_true, KazeSU uses bool
+ * ============================================================
  */
-bool susfs_is_sdcard_android_data_not_decrypted(void)
-{
-    return false;
-}
+
+/* ksu_su_compat_enabled - KazeSU has: bool ksu_su_compat_enabled __read_mostly = true; */
+extern bool ksu_su_compat_enabled;
+DEFINE_STATIC_KEY_TRUE(ksu_su_compat_enabled_key);
+static inline bool ksu_su_compat_enabled_key_func(void) { return ksu_su_compat_enabled; }
+#define ksu_su_compat_enabled ksu_su_compat_enabled_key_func()
+
+/* susfs_is_sdcard_android_data_not_decrypted - KazeSU doesn't track this, always false */
+DEFINE_STATIC_KEY_FALSE(susfs_is_sdcard_android_data_not_decrypted);
+
+/* ksu_is_input_hook_enabled - KazeSU uses tracepoint hooking, not input hook */
+DEFINE_STATIC_KEY_FALSE(ksu_is_input_hook_enabled);
+
+/* ksu_is_init_rc_hook_enabled - KazeSU uses tracepoint hooking, not init rc hook */
+DEFINE_STATIC_KEY_FALSE(ksu_is_init_rc_hook_enabled);
+
+/*
+ * ============================================================
+ * Function stubs expected by SUSFS patch
+ * ============================================================
+ */
 
 /*
  * susfs_is_current_ksu_domain - Check if current process is in ksu SELinux domain
@@ -37,27 +57,10 @@ bool susfs_is_current_ksu_domain(void)
 }
 
 /*
- * ksu_su_compat_enabled - Already defined in sucompat.c, extern here for SUSFS
- */
-extern bool ksu_su_compat_enabled;
-
-/*
  * __ksu_is_allow_uid_for_current - Check if uid is allowed for current
- * Already defined in allowlist.c, extern here for SUSFS
+ * Already defined in allowlist.c, extern here for SUSFS priority UID filter
  */
 extern bool __ksu_is_allow_uid_for_current(uid_t uid);
-
-/*
- * ksu_is_input_hook_enabled - Input hook static key
- * KazeSU uses tracepoint hooking, not input hook, so this is always false
- */
-DEFINE_STATIC_KEY_FALSE(ksu_is_input_hook_enabled);
-
-/*
- * ksu_is_init_rc_hook_enabled - Init rc hook static key
- * KazeSU uses tracepoint hooking, not init rc hook
- */
-DEFINE_STATIC_KEY_FALSE(ksu_is_init_rc_hook_enabled);
 
 /*
  * ksu_handle_input_handle_event - Input hook handler for SUSFS
