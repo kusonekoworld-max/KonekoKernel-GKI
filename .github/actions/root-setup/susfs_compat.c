@@ -185,10 +185,4 @@ void __init susfs_init(void)
      * - ksu_is_input_hook_enabled (false, tracepoint mode)
      * - ksu_is_init_rc_hook_enabled (false, tracepoint mode)
      */
-    
-    /* Ensure SUSFS symbols are available for kallsyms hiding if enabled */
-    #ifdef CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
-    extern void susfs_hide_symbols(void);
-    susfs_hide_symbols();
-    #endif
 }
