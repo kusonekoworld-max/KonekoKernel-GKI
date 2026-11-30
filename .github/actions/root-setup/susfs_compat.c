@@ -26,11 +26,9 @@
  * ============================================================
  */
 
-/* ksu_su_compat_enabled - KazeSU has: bool ksu_su_compat_enabled __read_mostly = true; */
-extern bool ksu_su_compat_enabled;
-DEFINE_STATIC_KEY_TRUE(ksu_su_compat_enabled_key);
-static inline bool ksu_su_compat_enabled_key_func(void) { return ksu_su_compat_enabled; }
-#define ksu_su_compat_enabled ksu_su_compat_enabled_key_func()
+/* ksu_su_compat_enabled - KazeSU always has su_compat enabled (true) */
+struct static_key_true ksu_su_compat_enabled = 
+    { .key = { .enabled = ATOMIC_INIT(1) } };
 
 /* susfs_is_sdcard_android_data_not_decrypted - KazeSU doesn't track this, always false */
 struct static_key_true susfs_is_sdcard_android_data_not_decrypted = 
