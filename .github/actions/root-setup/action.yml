@@ -148,6 +148,12 @@ runs:
             echo "Made ksu_su_compat_enabled static in sucompat.c"
           fi
 
+          # Also remove extern declaration from sucompat.h since variable is now static
+          if [ -f kernel/feature/sucompat.h ]; then
+            sed -i '/^extern bool ksu_su_compat_enabled;$/d' kernel/feature/sucompat.h
+            echo "Removed extern declaration of ksu_su_compat_enabled from sucompat.h"
+          fi
+
           # 2) Add #include <linux/susfs.h> to init.c after moduleparam.h
           if ! grep -q '#include <linux/susfs.h>' kernel/core/init.c; then
             sed -i '/^#include <linux\/moduleparam.h>$/a #include <linux/susfs.h>' kernel/core/init.c
