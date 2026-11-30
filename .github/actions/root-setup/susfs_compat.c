@@ -166,3 +166,29 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user 
 {
     return 0;
 }
+
+/*
+ * susfs_init - Initialize SUSFS for KazeSU
+ * Called from kernelsu_init() in init.c
+ * Sets up static keys and hooks required by SUSFS
+ */
+void __init susfs_init(void)
+{
+    pr_info("SUSFS: Initializing SUSFS for KazeSU\n");
+    
+    /* SUSFS static keys are already initialized at compile time via ATOMIC_INIT
+     * No runtime initialization needed for the static_key_true variables
+     * 
+     * The following keys are used by SUSFS patch:
+     * - ksu_su_compat_enabled (always true for KazeSU)
+     * - susfs_is_sdcard_android_data_not_decrypted (false)
+     * - ksu_is_input_hook_enabled (false, tracepoint mode)
+     * - ksu_is_init_rc_hook_enabled (false, tracepoint mode)
+     */
+    
+    /* Ensure SUSFS symbols are available for kallsyms hiding if enabled */
+    #ifdef CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
+    extern void susfs_hide_symbols(void);
+    susfs_hide_symbols();
+    #endif
+}
