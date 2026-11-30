@@ -140,19 +140,29 @@ runs:
           fi
           echo "Copied kernel/feature/susfs_compat.c"
 
-          # 1b) Make ksu_su_compat_enabled static in sucompat.c to avoid duplicate symbol
-          # with our static_key_true definition in susfs_compat.c. SUSFS patch expects
-          # ksu_su_compat_enabled as struct static_key_true in kernel/common/fs/susfs.c
+          # 1b) Rename upstream ksu_su_compat_enabled to ksu_su_compat_enabled_bool to avoid
+          # duplicate symbol with susfs_compat.c's static_key_true definition.
+          # The SUSFS patch expects ksu_su_compat_enabled as struct static_key_true.
+          # We rename the KazeSU bool so both can coexist.
           if [ -f kernel/feature/sucompat.c ]; then
-            sed -i 's/^bool ksu_su_compat_enabled __read_mostly = true;$/static bool ksu_su_compat_enabled __read_mostly = true;/' kernel/feature/sucompat.c
-            echo "Made ksu_su_compat_enabled static in sucompat.c"
+            sed -i 's/^bool ksu_su_compat_enabled __read_mostly = true;$/bool ksu_su_compat_enabled_bool __read_mostly = true;/' kernel/feature/sucompat.c
+            # Also update references within sucompat.c
+            sed -i 's/\bksu_su_compat_enabled\b/ksu_su_compat_enabled_bool/g' kernel/feature/sucompat.c
+            echo "Renamed ksu_su_compat_enabled to ksu_su_compat_enabled_bool in sucompat.c"
           fi
 
-          # Also remove extern declaration from sucompat.h since variable is now static
           if [ -f kernel/feature/sucompat.h ]; then
-            sed -i '/^extern bool ksu_su_compat_enabled;$/d' kernel/feature/sucompat.h
-            echo "Removed extern declaration of ksu_su_compat_enabled from sucompat.h"
+            sed -i 's/^extern bool ksu_su_compat_enabled;$/extern bool ksu_su_compat_enabled_bool;/' kernel/feature/sucompat.h
+            echo "Renamed extern declaration in sucompat.h"
           fi
+
+          # Update all references in KazeSU kernel source files
+          for f in $(find kernel -type f \( -name "*.c" -o -name "*.h" \) 2>/dev/null); do
+            if grep -q '\bksu_su_compat_enabled\b' "$f" 2>/dev/null; then
+              sed -i 's/\bksu_su_compat_enabled\b/ksu_su_compat_enabled_bool/g' "$f"
+              echo "Updated references in $f"
+            fi
+          done
 
           # 2) Add #include <linux/susfs.h> to init.c after moduleparam.h
           if ! grep -q '#include <linux/susfs.h>' kernel/core/init.c; then
