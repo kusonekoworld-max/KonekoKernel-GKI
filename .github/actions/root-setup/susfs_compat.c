@@ -129,9 +129,10 @@ void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr)
 
 /*
  * ksu_handle_setresuid - Manual hook for setresuid
- * Not used in tracepoint mode, stub for SUSFS patch
+ * Not used in tracepoint mode, stub for SUSFS patch.
+ * Marked __weak to avoid duplicate symbol if kernel common tree provides one.
  */
-int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+int __weak ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 {
     return 0;
 }
