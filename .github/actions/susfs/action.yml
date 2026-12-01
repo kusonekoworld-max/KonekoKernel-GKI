@@ -81,6 +81,47 @@ runs:
           exit 1
         fi
 
+    - name: Align KazeSU kernel version with the shipped manager APK
+      # The kernel is built from main but the manager APK ships from the release,
+      # and the manager flags a mismatch when the two build numbers differ. The
+      # patch bakes in a RELEASE_COMMITS value for the current APK; recompute it
+      # from the release asset name (KazeSU_v1.0.1_35056-arm64-v8a-release.apk)
+      # so a new release does not need a hand edit.
+      if: inputs.root_flavor == 'kazesu'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/KazeSU
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+
+        CODE="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
+          https://api.github.com/repos/KazeSU/KazeSU/releases/latest 2>/dev/null \
+          | jq -r '[.assets[].name
+                    | match("_([0-9]{4,})-[A-Za-z0-9_]+-release\\.apk$")
+                    | .captures[0].string] | first // empty' 2>/dev/null || true)"
+
+        if ! [[ "$CODE" =~ ^[0-9]+$ ]]; then
+          echo "::warning title=KazeSU version not aligned::Could not read the manager versionCode from the latest release assets; keeping the value baked into the patch. The manager may flag a version mismatch."
+          exit 0
+        fi
+
+        BASE="$(grep -oP '^VERSION_BASE\s*:=\s*\K[0-9]+' kernel/Kbuild || true)"
+        OFFSET="$(grep -oP '^VERSION_OFFSET\s*:=\s*\K[0-9]+' kernel/Kbuild || true)"
+        if ! [[ "$BASE" =~ ^[0-9]+$ && "$OFFSET" =~ ^[0-9]+$ ]]; then
+          echo "::warning title=KazeSU version not aligned::VERSION_BASE/VERSION_OFFSET not found in kernel/Kbuild; keeping the baked-in RELEASE_COMMITS."
+          exit 0
+        fi
+
+        COUNT=$(( CODE - BASE - OFFSET ))
+        if [ "$COUNT" -le 0 ]; then
+          echo "::warning title=KazeSU version not aligned::Manager versionCode ${CODE} is not above ${BASE}+${OFFSET}; keeping the baked-in RELEASE_COMMITS."
+          exit 0
+        fi
+
+        sed -i "s/^RELEASE_COMMITS  := .*/RELEASE_COMMITS  := ${COUNT}/" kernel/Kbuild
+        echo "KazeSU: manager versionCode ${CODE} -> RELEASE_COMMITS=${COUNT} (KSU_VERSION=$((BASE + COUNT + OFFSET)))"
+
     - name: Enable SUSFS Kernel Configs
       uses: ./.github/actions/susfs-config
 
