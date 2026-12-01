@@ -22,11 +22,11 @@ Kernel-based su and root access management for Android.
 Loadable kernel modules for root implementations built on [KernelPatch](https://github.com/bmax121/KernelPatch).
 
 > [!WARNING]
-> **KPM is not supported by these builds.** `KazeSU` and `SukiSU-Ultra` are the only trees that define `config KPM`, but their `kernel/extension/kpm/kpm.c` is a **KernelPatch bridge**, not an implementation: it resolves `__arm64_sys_truncate`, calls it with `SUKISU_KPM_SUPERCALL_MAGIC`, and expects KernelPatch to answer with `SUKISU_KPM_ABI_VERSION`. The file says so itself — *"Both built-in and LKM modes use the same KernelPatch kernel-only bridge"*. A stock GKI tree carries no KernelPatch, so the probe fails and every KPM ioctl returns `-EOPNOTSUPP`.
+> **KPM is opt-in and inert without KernelPatch.** `KazeSU` and `SukiSU-Ultra` are the only trees that define `config KPM`, but their `kernel/extension/kpm/kpm.c` is a **KernelPatch bridge**, not an implementation: it resolves `__arm64_sys_truncate`, calls it with `SUKISU_KPM_SUPERCALL_MAGIC`, and expects KernelPatch to answer with `SUKISU_KPM_ABI_VERSION`. The file says so itself — *"Both built-in and LKM modes use the same KernelPatch kernel-only bridge"*. On a stock GKI tree the probe fails and every KPM ioctl returns `-EOPNOTSUPP`.
 
-Setting `CONFIG_KPM=y` on such a tree only compiles a bridge with nothing to talk to, so the harness no longer does it. `use_kpm` is still accepted so existing dispatch commands keep working: it emits a warning and the build ships without KPM. The summary reports `KPM: not supported — KPM here is a KernelPatch bridge and this kernel carries no KernelPatch`.
+`use_kpm` therefore defaults to off. Turning it on sets `CONFIG_KPM=y` (plus `KALLSYMS`/`KALLSYMS_ALL`), the build emits a warning that KernelPatch is still required, and the summary reports `KPM: enabled (bridge only — needs KernelPatch, which this kernel does not carry)`. Requesting it for a flavor that does not define the symbol is a loud no-op rather than a failure, so `All` matrices keep building.
 
-Real KPM needs a kernel built with KernelPatch, which is a separate project and out of scope here.
+To get a working KPM you need a kernel built with [KernelPatch](https://github.com/bmax121/KernelPatch) itself — that is a separate project and out of scope here.
 
 ---
 

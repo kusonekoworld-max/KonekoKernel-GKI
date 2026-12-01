@@ -228,6 +228,40 @@ jobs:
     # SUKISU_KPM_ABI_VERSION. A stock GKI tree has no KernelPatch, so the probe
     # fails and every KPM ioctl returns -EOPNOTSUPP.
 
+    # KPM is opt-in and off by default. On kazesu/sukisu-ultra it is not a
+    # self-contained implementation: kernel/extension/kpm/kpm.c is a
+    # KernelPatch bridge that probes __arm64_sys_truncate with
+    # SUKISU_KPM_SUPERCALL_MAGIC and needs KernelPatch to answer with
+    # SUKISU_KPM_ABI_VERSION. Without KP the probe fails and every KPM ioctl
+    # returns -EOPNOTSUPP, so the option is offered but says so out loud.
+    - name: Enable KPM
+      if: >-
+        contains(inputs.feature_set, 'KPM') &&
+        (inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          CONFIG_KPM=y
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
+
+    - name: Warn that KPM needs KernelPatch
+      if: contains(inputs.feature_set, 'KPM')
+      shell: bash
+      run: |
+        echo "::warning title=KPM needs KernelPatch::CONFIG_KPM=y compiles the KernelPatch bridge only. This kernel does not carry KernelPatch, so KPM calls will return -EOPNOTSUPP until it does."
+
+    # 'All' expands to next/kernelsu/resukisu, none of which define CONFIG_KPM.
+    # Failing there would break the default matrix, so this is a loud no-op.
+    - name: Skip KPM for flavors without CONFIG_KPM
+      if: >-
+        contains(inputs.feature_set, 'KPM') &&
+        !(inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
+      shell: bash
+      run: |
+        echo "WARNING: KPM requested, but root_flavor='${{ inputs.root_flavor }}' does not define CONFIG_KPM." >&2
+        echo "WARNING: this build will ship without KPM. Flavors that define it: kazesu, sukisu-ultra." >&2
+
     - name: Mark No Root build metadata
       if: inputs.root_flavor == 'none'
       shell: bash
@@ -733,11 +767,14 @@ jobs:
           fi
         fi
 
-        # KPM is never enabled: on kazesu/sukisu-ultra it is a KernelPatch
-        # bridge, and this kernel carries no KernelPatch, so the feature would
-        # only return -EOPNOTSUPP. Keep the flag false and let the summary say
-        # why instead of implying support.
+        # KPM is opt-in; it compiles the KernelPatch bridge, so the summary says
+        # so rather than implying a working KPM stack.
         KPM_ENABLED="false"
+        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
+            KPM_ENABLED="true"
+          fi
+        fi
         echo "KPM_ENABLED=${KPM_ENABLED}" >> "$GITHUB_ENV"
         echo "NOMOUNT_MODE=${NOMOUNT_MODE}" >> "$GITHUB_ENV"
 
@@ -832,10 +869,12 @@ jobs:
           else
             echo "| **NoMount** | ${NOMOUNT_MODE} |"
           fi
-          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
-            echo "| **KPM** | not supported — KPM here is a KernelPatch bridge and this kernel carries no KernelPatch |"
+          if [ "${KPM_ENABLED}" = "true" ]; then
+            echo "| **KPM** | enabled (bridge only — needs KernelPatch, which this kernel does not carry) |"
+          elif [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
+            echo "| **KPM** | requested but not available for this flavor |"
           else
-            echo "| **KPM** | not available for this flavor |"
+            echo "| **KPM** | not enabled |"
           fi
           echo "| **Feature Set** | ${{ inputs.feature_set }} |"
           echo "| **Variant** | ${{ inputs.variant }} |"
@@ -879,9 +918,12 @@ jobs:
           fi
         fi
 
-        # Never enabled: KPM here is a KernelPatch bridge and this kernel has no
-        # KernelPatch, so the feature would only return -EOPNOTSUPP.
         KPM_ENABLED="false"
+        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
+            KPM_ENABLED="true"
+          fi
+        fi
 
         if [ "$NOMOUNT_ENABLED" = "true" ]; then
           METHOD="GKI source build with SHA-pinned root implementation, SUSFS, and NoMount"
