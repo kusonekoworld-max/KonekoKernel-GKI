@@ -663,7 +663,9 @@ jobs:
           fi
 
           FEATURES=""
-          [ "$F_SUSFS" = "true" ] && FEATURES="${FEATURES}SUSFS+"
+          # KazeSU gets SUSFS from a loadable module shipped by the manager, not
+          # from this kernel, so it must not appear in the feature set either.
+          [ "$F_SUSFS" = "true" ] && [ "${{ inputs.root_flavor }}" != "kazesu" ] && FEATURES="${FEATURES}SUSFS+"
           [ "$F_NOMOUNT" = "true" ] && FEATURES="${FEATURES}NoMount+"
           # KPM is opt-in: it compiles the KernelPatch bridge, which needs a kernel
           # carrying KernelPatch to do anything (see the KPM warning in build.yml).
