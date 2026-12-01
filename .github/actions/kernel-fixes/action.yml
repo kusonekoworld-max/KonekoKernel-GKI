@@ -60,7 +60,10 @@ runs:
 
     - name: 'Apply mmap.c fix for specific versions'
       shell: bash
-      if: inputs.version == 'android15-6.6' && inputs.sublevel <= '58'
+      # Numeric, not string: composite inputs are strings, and a lexicographic
+      # '211' <= '58' is true because '2' < '5'. Comparing against a number
+      # makes the expression engine coerce the input instead.
+      if: inputs.version == 'android15-6.6' && inputs.sublevel <= 58
       working-directory: ${{ github.workspace }}/kernel/common
       run: |
         echo "[*] Checking for android15 + kernel 6.6 include fix..."
