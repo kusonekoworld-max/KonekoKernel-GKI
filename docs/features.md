@@ -82,12 +82,28 @@ Kernel-based su and root access management for Android.
 | Feature | Description | Source |
 |---------|-------------|--------|
 | NTSync | High-performance synchronization primitives compatible with Windows NT kernel API. | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common/ntsync) |
-| Performance Tuning | Kernel configuration and tuning options (memcmp, cache, wakeup, f2fs, ext4, skb) | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
+| Performance Tuning | Kernel configuration and tuning options (memcmp, page/struct layout, prefetch, wakeup, s2idle, skb, log spam, f2fs GC sleep interval). No ext4 or f2fs journal/fsync tuning is applied — see the durability note below. | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
 | I/O Schedulers (BFQ + Kyber) | BFQ for UFS/eMMC responsiveness, Kyber for low-latency storage. Both compiled; the default is selected at runtime (5.15 has no default-scheduler Kconfig). | `CONFIG_IOSCHED_BFQ` / `CONFIG_BFQ_GROUP_IOSCHED` / `CONFIG_MQ_IOSCHED_KYBER` |
 | zram + zstd | zram with the zstd compressor. zswap is intentionally not used: on Android it would compress on top of zram. **Writeback is not enabled.** Evicting incompressible pages to a backing device on `/data` produces unbounded background random writes on eMMC/UFS; zram drops what it cannot compress instead. The build fails if `CONFIG_ZRAM_WRITEBACK` reappears. | `CONFIG_ZRAM` / `CONFIG_ZRAM_DEF_COMP_ZSTD` / `CONFIG_CRYPTO_ZSTD` / `CONFIG_ZSTD_COMPRESS` |
 | uclamp + Energy Model + Sched MC | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_CPU_FREQ_GOV_SCHEDUTIL` |
 | f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry and ext4 metadata options. `fast_commit` is a mount option, not a Kconfig symbol. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_POSIX_ACL` / `CONFIG_EXT4_FS_SECURITY` |
 | EROFS | Read-only filesystem for system/vendor partitions with fixed-output compression. 5.15 uses `CONFIG_EROFS_FS_ZIP`; the `CONFIG_EROFS_FS_COMPRESSION*` symbols only exist in newer kernels. | `CONFIG_EROFS_FS` / `CONFIG_EROFS_FS_ZIP` / `CONFIG_EROFS_FS_XATTR` / `CONFIG_EROFS_FS_POSIX_ACL` / `CONFIG_EROFS_FS_SECURITY` |
+
+### Durability is not tuned
+
+The patch set this fork applies deliberately excludes four upstream "performance"
+patches that trade crash safety for benchmark numbers:
+
+| Patch | Change | Why it is excluded |
+|---|---|---|
+| `increase_ext4_default_commit_age` | `JBD2_DEFAULT_MAX_COMMIT_AGE` 5 s → 30 s | widens the window where committed metadata exists only in RAM |
+| `f2fs_enlarge_min_fsync_blocks` | `DEF_MIN_FSYNC_BLOCKS` 8 → 20 | more dirty data to lose on a panic or battery pull |
+| `f2fs_reduce_congestion` | `DEFAULT_IO_TIMEOUT` 20 ms → 6 ms | pushes writeback harder under load |
+| `reduce_cache_pressure` | `vfs_cache_pressure` 100 → 50 | turns graceful eviction into OOM reclaim on 6–8 GB devices |
+
+`CONFIG_ZRAM_WRITEBACK` is likewise not enabled, and a build step fails if it
+reappears. zram compression is unaffected — it is a RAM block device, so it
+cannot damage a filesystem; only writeback touches `/data`.
 
 ---
 
