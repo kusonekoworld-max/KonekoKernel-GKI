@@ -1,5 +1,5 @@
 name: 'Enable f2fs/ext4 Performance Configs'
-description: 'Enable f2fs inline xattr/dentry and ext4 fast commits for metadata performance'
+description: 'Enable f2fs inline xattr/dentry and ext4 metadata performance'
 
 inputs:
   version:
@@ -21,11 +21,10 @@ runs:
           CONFIG_F2FS_FS_POSIX_ACL=y
           CONFIG_F2FS_FS_SECURITY=y
 
-          # ext4 - fast commits for quicker fsync
-          CONFIG_EXT4_FS_ENCRYPTION=y
+          # ext4 metadata performance.
+          # Note: ext4 fast_commit is a mount option, not a Kconfig symbol.
           CONFIG_EXT4_FS_POSIX_ACL=y
           CONFIG_EXT4_FS_SECURITY=y
 
           # General fs performance
-          CONFIG_FS_DAX=y
           CONFIG_FS_POSIX_ACL=y

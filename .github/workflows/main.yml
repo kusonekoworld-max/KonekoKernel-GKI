@@ -125,7 +125,7 @@ on:
         type: boolean
         default: true
       use_perf_tweaks:
-        description: "Performance tweaks (I/O schedulers, zswap+zstd, uclamp, fs perf, EROFS)"
+        description: "Performance tweaks (I/O schedulers, zram+zstd, uclamp, fs perf, EROFS)"
         type: choice
         options:
           - none
@@ -591,9 +591,9 @@ jobs:
           fi
 
           case "$F_PERF_TWEAKS" in
-            full)  F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true; F_EROFS=true ;;
-            basic) F_IO_SCHED=true; F_ZSWAP_ZSTD=true; F_UCLAMP=true; F_FS_PERF=false; F_EROFS=false ;;
-            *)     F_IO_SCHED=false; F_ZSWAP_ZSTD=false; F_UCLAMP=false; F_FS_PERF=false; F_EROFS=false ;;
+            full)  F_IO_SCHED=true; F_ZRAM_ZSTD=true; F_UCLAMP=true; F_FS_PERF=true; F_EROFS=true ;;
+            basic) F_IO_SCHED=true; F_ZRAM_ZSTD=true; F_UCLAMP=true; F_FS_PERF=false; F_EROFS=false ;;
+            *)     F_IO_SCHED=false; F_ZRAM_ZSTD=false; F_UCLAMP=false; F_FS_PERF=false; F_EROFS=false ;;
           esac
 
           FEATURES=""
@@ -609,7 +609,7 @@ jobs:
           [ "$F_PERF" = "true" ] && FEATURES="${FEATURES}Perf+"
           [ "$F_KPM" = "true" ] && FEATURES="${FEATURES}KPM+"
           [ "$F_IO_SCHED" = "true" ] && FEATURES="${FEATURES}IOSched+"
-          [ "$F_ZSWAP_ZSTD" = "true" ] && FEATURES="${FEATURES}zswap+zstd+"
+          [ "$F_ZRAM_ZSTD" = "true" ] && FEATURES="${FEATURES}zram+zstd+"
           [ "$F_UCLAMP" = "true" ] && FEATURES="${FEATURES}uclamp+"
           [ "$F_FS_PERF" = "true" ] && FEATURES="${FEATURES}FSPerf+"
           [ "$F_EROFS" = "true" ] && FEATURES="${FEATURES}EROFS+"

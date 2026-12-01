@@ -427,14 +427,14 @@ jobs:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
-    - name: Enable zswap + zstd + zram writeback
-      if: contains(inputs.feature_set, 'zswap+zstd')
-      uses: ./.github/actions/zswap-zstd
+    - name: Enable zram + zstd + writeback
+      if: contains(inputs.feature_set, 'zram+zstd')
+      uses: ./.github/actions/zram-zstd
       with:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
-    - name: Enable uclamp + Energy Model + Sched MC/SMT
+    - name: Enable uclamp + Energy Model + Sched MC
       if: contains(inputs.feature_set, 'uclamp')
       uses: ./.github/actions/uclamp
       with:
@@ -448,7 +448,7 @@ jobs:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
-    - name: Enable EROFS with Compression
+    - name: Enable EROFS
       if: contains(inputs.feature_set, 'EROFS')
       uses: ./.github/actions/erofs
       with:
@@ -593,6 +593,7 @@ jobs:
       with:
         version: ${{ inputs.version }}
         page_size: ${{ inputs.page_size }}
+        feature_set: ${{ inputs.feature_set }}
 
     - name: Patch Image with KernelPatch (KPM)
       # Must run after compilation and before AnyKernel3 is uploaded/packaged.

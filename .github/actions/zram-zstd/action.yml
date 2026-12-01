@@ -1,0 +1,29 @@
+name: 'Enable zram + zstd + writeback'
+description: 'Enable zram with the zstd compressor and writeback for memory pressure relief'
+
+inputs:
+  version:
+    description: 'Kernel config version (e.g., android13-5.15)'
+    required: true
+  kernel_version:
+    description: 'Kernel version (e.g., 5.15)'
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Enable zram + zstd + writeback Kernel Configs
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          # Android swaps to zram, so zram is the memory compression layer.
+          # zswap would sit on top of zram and compress twice; it is not used.
+          CONFIG_ZRAM=y
+          CONFIG_ZSMALLOC=y
+          CONFIG_ZRAM_DEF_COMP_ZSTD=y
+          CONFIG_ZRAM_WRITEBACK=y
+
+          # zstd compressor support (ZRAM_DEF_COMP_ZSTD depends on CRYPTO_ZSTD)
+          CONFIG_CRYPTO_ZSTD=y
+          CONFIG_ZSTD_COMPRESS=y
+          CONFIG_ZSTD_DECOMPRESS=y

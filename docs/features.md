@@ -83,11 +83,11 @@ Kernel-based su and root access management for Android.
 |---------|-------------|--------|
 | NTSync | High-performance synchronization primitives compatible with Windows NT kernel API. | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common/ntsync) |
 | Performance Tuning | Kernel configuration and tuning options (memcmp, cache, wakeup, f2fs, ext4, skb) | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
-| I/O Schedulers (BFQ + Kyber) | BFQ for UFS/eMMC responsiveness, Kyber for NVMe low latency. Default: BFQ. | `CONFIG_BFQ_GROUP_IOSCHED` / `CONFIG_KYBER_IOSCHED` / `CONFIG_DEFAULT_BFQ` |
-| zswap + zstd + zram writeback | Compressed swap cache with zstd (1.5x ratio vs lzo), cold page eviction to storage. | `CONFIG_ZSWAP` / `CONFIG_ZSWAP_COMPRESSOR_DEFAULT_ZSTD` / `CONFIG_ZRAM_WRITEBACK` |
-| uclamp + Energy Model + Sched MC/SMT | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_SCHED_SMT` |
-| f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry, ext4 fast commits for quicker fsync. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_ENCRYPTION` |
-| EROFS Compression | Read-only fs with LZ4/ZSTD compression for system/vendor partitions. | `CONFIG_EROFS_FS_COMPRESSION` / `CONFIG_EROFS_FS_COMPRESSION_LZ4` / `CONFIG_EROFS_FS_COMPRESSION_ZSTD` |
+| I/O Schedulers (BFQ + Kyber) | BFQ for UFS/eMMC responsiveness, Kyber for low-latency storage. Both compiled; the default is selected at runtime (5.15 has no default-scheduler Kconfig). | `CONFIG_IOSCHED_BFQ` / `CONFIG_BFQ_GROUP_IOSCHED` / `CONFIG_MQ_IOSCHED_KYBER` |
+| zram + zstd + writeback | zram with the zstd compressor and cold-page writeback. zswap is intentionally not used: on Android it would compress on top of zram. | `CONFIG_ZRAM` / `CONFIG_ZRAM_DEF_COMP_ZSTD` / `CONFIG_ZRAM_WRITEBACK` / `CONFIG_CRYPTO_ZSTD` |
+| uclamp + Energy Model + Sched MC | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_CPU_FREQ_GOV_SCHEDUTIL` |
+| f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry and ext4 metadata options. `fast_commit` is a mount option, not a Kconfig symbol. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_POSIX_ACL` / `CONFIG_EXT4_FS_SECURITY` |
+| EROFS | Read-only filesystem for system/vendor partitions. Compression is left to the GKI defconfig; the 5.15 `CONFIG_EROFS_FS_COMPRESSION*` symbols do not exist. | `CONFIG_EROFS_FS` / `CONFIG_EROFS_FS_XATTR` / `CONFIG_EROFS_FS_POSIX_ACL` / `CONFIG_EROFS_FS_SECURITY` |
 
 ---
 

@@ -1,4 +1,4 @@
-name: 'Enable uclamp + Energy Model + Sched MC/SMT'
+name: 'Enable uclamp + Energy Model + Sched MC'
 description: 'Enable utilization clamping, energy model, and scheduler topology awareness'
 
 inputs:
@@ -12,10 +12,15 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Enable uclamp + Energy Model + Sched MC/SMT Kernel Configs
+    - name: Enable uclamp + Energy Model + Sched MC Kernel Configs
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
+          # schedutil is a hard dependency of UCLAMP_TASK; without it the
+          # uclamp symbols are silently dropped by Kconfig.
+          CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
+          CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+
           # Utilization clamping - per-task perf hints (game mode, etc.)
           CONFIG_UCLAMP_TASK=y
           CONFIG_UCLAMP_BUCKETS_COUNT=20
@@ -23,11 +28,9 @@ runs:
 
           # Energy Model - better EAS decisions on big.LITTLE
           CONFIG_ENERGY_MODEL=y
-          CONFIG_SCHED_ENERGY=y
 
           # Scheduler topology awareness
           CONFIG_SCHED_MC=y
-          CONFIG_SCHED_SMT=y
 
           # CPU idle governor improvements
           CONFIG_CPU_IDLE_GOV_TEO=y

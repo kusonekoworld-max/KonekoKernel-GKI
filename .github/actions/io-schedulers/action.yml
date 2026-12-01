@@ -16,13 +16,11 @@ runs:
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
-          # BFQ I/O Scheduler - better latency for mobile UFS/eMMC
+          # BFQ I/O Scheduler - better latency for mobile UFS/eMMC.
+          # 5.15 has no CONFIG_DEFAULT_IOSCHED/CONFIG_DEFAULT_BFQ; the
+          # default scheduler is selected at runtime (elevator= or sysfs).
+          CONFIG_IOSCHED_BFQ=y
           CONFIG_BFQ_GROUP_IOSCHED=y
-          CONFIG_BFQ_CGROUP_DEBUG=y
 
-          # Kyber I/O Scheduler - low latency for NVMe/SSD
-          CONFIG_KYBER_IOSCHED=y
-
-          # Default to BFQ for mobile workloads
-          CONFIG_DEFAULT_BFQ=y
-          CONFIG_DEFAULT_IOSCHED="bfq"
+          # Kyber I/O Scheduler - low latency for fast storage
+          CONFIG_MQ_IOSCHED_KYBER=y

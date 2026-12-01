@@ -1,5 +1,5 @@
-name: 'Enable EROFS with Compression'
-description: 'Enable EROFS filesystem with LZ4/ZSTD compression for system/vendor partitions'
+name: 'Enable EROFS'
+description: 'Enable the EROFS read-only filesystem used by system/vendor partitions'
 
 inputs:
   version:
@@ -16,14 +16,10 @@ runs:
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
-          # EROFS - read-only filesystem with compression (system/vendor)
+          # EROFS - read-only filesystem (system/vendor).
+          # Compression is left to the GKI defconfig; the old
+          # CONFIG_EROFS_FS_COMPRESSION* symbols do not exist in 5.15.
           CONFIG_EROFS_FS=y
-          CONFIG_EROFS_FS_COMPRESSION=y
-          CONFIG_EROFS_FS_COMPRESSION_LZ4=y
-          CONFIG_EROFS_FS_COMPRESSION_ZSTD=y
-          CONFIG_EROFS_FS_ZIP=y
-          CONFIG_EROFS_FS_CLUSTER_PAGE_LIMIT=2
           CONFIG_EROFS_FS_XATTR=y
           CONFIG_EROFS_FS_POSIX_ACL=y
           CONFIG_EROFS_FS_SECURITY=y
-          CONFIG_EROFS_FS_IO_MAX_RETRIES=3

@@ -28,7 +28,7 @@ Generic kernels built on [Google's GKI sources](https://android.googlesource.com
 - **Networking** — WireGuard, BBR, IPSet, CIFS
 - **TMPFS** — xattr / POSIX ACLs
 - **BPF** — BTF / eBPF / FUSE-BPF
-- **Performance** — incl. NTSync, **BFQ/Kyber I/O schedulers**, **zswap+zstd+zram writeback**, **uclamp+Energy Model**, **f2fs/ext4 metadata perf**, **EROFS LZ4/ZSTD compression**
+- **Performance** — incl. NTSync, **BFQ/Kyber I/O schedulers**, **zram+zstd+writeback**, **uclamp+Energy Model**, **f2fs/ext4 metadata perf**, **EROFS**
 - **DroidSpaces** — container runtime
 
 > [!TIP]

@@ -14,6 +14,11 @@ inputs:
     required: false
     type: boolean
     default: false
+  feature_set:
+    description: 'Feature set string from the caller, used for config assertions'
+    required: false
+    type: string
+    default: ''
 runs:
   using: composite
   steps:
@@ -61,10 +66,13 @@ runs:
         echo "Injecting custom configs into $DEFCONFIG..."
 
         cat << 'EOF' >> "$DEFCONFIG"
-        CONFIG_ZRAM=m
+        CONFIG_ZRAM=y
         CONFIG_ZRAM_DEF_COMP_ZSTD=y
-        CONFIG_ZSMALLOC=m
-        CONFIG_ZSMALLOC_STAT=y
+        CONFIG_ZSMALLOC=y
+        CONFIG_ZSMALLOC_STAT=n
+        CONFIG_CRYPTO_ZSTD=y
+        CONFIG_ZSTD_COMPRESS=y
+        CONFIG_ZSTD_DECOMPRESS=y
         CONFIG_LRU_GEN=y
         CONFIG_LRU_GEN_ENABLED=y
         CONFIG_LRU_GEN_STATS=n
@@ -77,8 +85,6 @@ runs:
         CONFIG_MQ_IOSCHED_DEADLINE=y
         CONFIG_PREEMPT=y
         CONFIG_PSI=y
-        CONFIG_PREEMPT_NONE=n
-        CONFIG_PREEMPT_VOLUNTARY=n
         CONFIG_HIGH_RES_TIMERS=y
         CONFIG_TCP_FASTOPEN=y
         CONFIG_CPU_IDLE=y
@@ -98,6 +104,7 @@ runs:
         CONFIG_MQ_IOSCHED_KYBER=y
         CONFIG_SUSPEND_FREEZER=y
         CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
+        CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
         CONFIG_ENERGY_MODEL=y
         CONFIG_SCHED_MC=y
         CONFIG_NO_HZ_IDLE=y
@@ -420,6 +427,65 @@ runs:
           exit 1
         fi
         echo "Page size verified: ${PAGE_SIZE}"
+
+        # Kconfig silently drops symbols whose dependencies are unmet (e.g.
+        # UCLAMP_TASK without schedutil, ZRAM_DEF_COMP_ZSTD without CRYPTO_ZSTD,
+        # "=m" modules that are never packaged). Fail loudly instead.
+        required=(
+          CONFIG_LRU_GEN=y
+          CONFIG_LRU_GEN_ENABLED=y
+          CONFIG_IOSCHED_BFQ=y
+          CONFIG_MQ_IOSCHED_KYBER=y
+          CONFIG_ZRAM=y
+          CONFIG_ZSMALLOC=y
+          CONFIG_ZRAM_DEF_COMP_ZSTD=y
+          CONFIG_CRYPTO_ZSTD=y
+          CONFIG_ZSTD_COMPRESS=y
+          CONFIG_ENERGY_MODEL=y
+          CONFIG_UCLAMP_TASK=y
+          CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+        )
+        FEATURE_SET="${{ inputs.feature_set }}"
+
+        if [[ "$FEATURE_SET" == *"zram+zstd"* ]]; then
+          required+=(CONFIG_ZRAM_WRITEBACK=y)
+        fi
+        if [[ "$FEATURE_SET" == *"uclamp"* ]]; then
+          required+=(CONFIG_SCHED_MC=y CONFIG_CPU_IDLE_GOV_TEO=y)
+        fi
+        if [[ "$FEATURE_SET" == *"FSPerf"* ]]; then
+          required+=(
+            CONFIG_F2FS_FS_XATTR=y
+            CONFIG_F2FS_FS_POSIX_ACL=y
+            CONFIG_F2FS_FS_SECURITY=y
+            CONFIG_FS_POSIX_ACL=y
+          )
+        fi
+        if [[ "$FEATURE_SET" == *"EROFS"* ]]; then
+          required+=(
+            CONFIG_EROFS_FS=y
+            CONFIG_EROFS_FS_XATTR=y
+            CONFIG_EROFS_FS_POSIX_ACL=y
+            CONFIG_EROFS_FS_SECURITY=y
+          )
+        fi
+
+        missing=()
+        for kv in "${required[@]}"; do
+          if ! grep -qx "$kv" "$CONFIG_FILE"; then
+            missing+=("$kv")
+          fi
+        done
+        if [ "${#missing[@]}" -ne 0 ]; then
+          echo "ERROR: expected configs are missing from $CONFIG_FILE:" >&2
+          printf '  %s\n' "${missing[@]}" >&2
+          for kv in "${missing[@]}"; do
+            sym="${kv%%=*}"
+            grep -E "^(# )?${sym}(=| is not set)" "$CONFIG_FILE" >&2 || echo "  ${sym}: absent" >&2
+          done
+          exit 1
+        fi
+        echo "Performance configs verified (feature_set='${FEATURE_SET}')"
 
     - name: 'Gather Build Artifacts'
       shell: bash
