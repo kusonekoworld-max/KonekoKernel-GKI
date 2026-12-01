@@ -24,6 +24,9 @@ PINS = [
     ("PIN_KERNELSU", "KERNELSU_SHA", "APPROVE_KERNELSU"),
     ("PIN_RESUKISU", "RESUKISU_SHA", "APPROVE_RESUKISU"),
     ("PIN_SUKISU_ULTRA", "SUKISU_ULTRA_SHA", "APPROVE_SUKISU_ULTRA"),
+    # KazeSU tracks main rather than its release tag, so a successful build is
+    # what proves a new main commit still accepts the local SUSFS patch.
+    ("PIN_KAZESU", "KAZESU_SHA", "APPROVE_KAZESU"),
     # SUSFS is intentionally excluded: it is always resolved at latest so it
     # stays API-matched to the always-latest KernelSU-Next tree.
 ]

@@ -370,17 +370,17 @@ jobs:
           # (it can only ever run with SUSFS off — enforced below).
           KOWSU_COMMIT="$(resolve_sha https://github.com/KOWX712/KernelSU.git refs/heads/master)"
           emit kowsu_commit "$KOWSU_COMMIT"
-          # KazeSU ships its manager only as an officially signed release APK;
-          # CI/debug APKs use a different certificate and the kernel refuses
-          # them. The kernel source therefore has to be a build that provides
-          # the hook API the kernel patches call: the v1.0.1 release tag only
-          # has the *_sucompat variants, so linking vmlinux fails on
-          # ksu_handle_execveat/faccessat/stat/sys_read/vfs_fstat/sys_reboot and
-          # friends. Build from a pinned main commit instead, and keep the APK
-          # from the release; kernel/Kbuild pins RELEASE_COMMITS so the version
-          # still matches the shipped manager (35056).
+          # The kernel source has to be a build that provides the hook API the
+          # kernel patches call: the v1.0.1 release tag only has the *_sucompat
+          # variants, so linking vmlinux fails on ksu_handle_execveat/faccessat/
+          # stat/sys_read/vfs_fstat/sys_reboot and friends. Track main instead
+          # (verified mode pins it) and keep the APK from the release; Kbuild
+          # pins RELEASE_COMMITS so the version still matches the shipped
+          # manager. A main tip that no longer accepts the local SUSFS patch
+          # fails the SUSFS step with an explicit message rather than silently
+          # shipping a kernel without it.
           KAZESU_TAG="$(retry curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" https://api.github.com/repos/KazeSU/KazeSU/releases/latest | jq -r '.tag_name // empty' || true)"
-          KAZESU_COMMIT="$PIN_KAZESU"
+          KAZESU_COMMIT="$(pick "$PIN_KAZESU" https://github.com/KazeSU/KazeSU.git refs/heads/main)"
           emit kazesu_commit "$KAZESU_COMMIT"
           if [ "$SCHED_SUSFS" = "true" ]; then
             NEXT_COMMIT="$(resolve_sha https://github.com/pershoot/KernelSU-Next.git refs/heads/dev-susfs)"
@@ -1125,10 +1125,12 @@ jobs:
         KERNELSU_SHA: ${{ needs.resolve-sources.outputs.ksu_commit }}
         RESUKISU_SHA: ${{ needs.resolve-sources.outputs.resukisu_commit }}
         SUKISU_ULTRA_SHA: ${{ needs.resolve-sources.outputs.sukisu_ultra_commit }}
+        KAZESU_SHA: ${{ needs.resolve-sources.outputs.kazesu_commit }}
         APPROVE_NOMOUNT: ${{ inputs.use_nomount }}
         APPROVE_KERNELSU: ${{ (inputs.root_flavor == 'KernelSU' || startsWith(inputs.root_flavor, 'All')) }}
         APPROVE_RESUKISU: ${{ (inputs.root_flavor == 'ReSukiSU' || startsWith(inputs.root_flavor, 'All')) }}
         APPROVE_SUKISU_ULTRA: ${{ inputs.root_flavor == 'SukiSU-Ultra' }}
+        APPROVE_KAZESU: ${{ inputs.root_flavor == 'KazeSU' }}
 
     - name: Commit promoted pins
       if: always() && steps.promote.conclusion == 'success'

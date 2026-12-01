@@ -74,7 +74,12 @@ runs:
         fi
         echo "Applying SUSFS enable patch to KazeSU checkout (kernel/KazeSU/kernel)"
         # --forward keeps re-runs idempotent; -N refuses to apply reversed hunks.
-        patch -p1 --forward --batch < "$PATCH"
+        # The patch is generated against one KazeSU commit, so a tree that moved
+        # on rejects it -- say what to do instead of leaving bare rejects.
+        if ! patch -p1 --forward --batch < "$PATCH"; then
+          echo "::error title=KazeSU SUSFS patch rejected::.github/patches/kazesu/10_enable_susfs_for_ksu-kazesu.patch is pinned to one KazeSU commit but the checkout is $(git rev-parse HEAD). Regenerate the patch against that commit and bump PIN_KAZESU, or dispatch with commit_mode=verified to build the pinned tree."
+          exit 1
+        fi
 
     - name: Enable SUSFS Kernel Configs
       uses: ./.github/actions/susfs-config
