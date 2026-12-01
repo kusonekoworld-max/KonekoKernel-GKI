@@ -623,28 +623,36 @@ jobs:
     # A vmlinux link failure only names the missing symbol, never the object
     # that wanted it. For root-implementation symbols the caller is what
     # matters (kernel hook patch vs KSU source), so print both sides.
+    # `set +e` because grep/xargs return non-zero on "no match" and the runner
+    # shell is already `-e -o pipefail`.
     - name: Diagnose unresolved symbols
       if: failure()
       shell: bash
       working-directory: ${{ github.workspace }}/kernel
       run: |
-        set -uo pipefail
-        echo "=== unresolved symbols referenced by objects ==="
-        for d in drivers/kernelsu fs kernel security mm; do
-          [ -d "$d" ] || continue
+        set +e
+        ROOTS=""
+        for d in bazel-bin/common /home/runner/out out; do
+          [ -e "$d" ] && ROOTS="$ROOTS $d"
+        done
+        echo "search roots:${ROOTS:- none}"
+        PAT='(ksu_|susfs_|fake_status|initialize_fake_status)'
+
+        echo "=== referenced but not defined (object -> symbol) ==="
+        for d in $ROOTS; do
           find "$d" -name '*.o' -print0 2>/dev/null \
             | xargs -0 -r nm -A -u 2>/dev/null \
-            | grep -E '(ksu_|susfs_|fake_status|initialize_fake_status)'
-        done | sed -E 's/^([^:]+):[[:space:]]+U[[:space:]]+/\1  ->  /' | sort -u | head -80
+            | grep -E "$PAT" \
+            | sed -E 's/^([^:]+):[[:space:]]+U[[:space:]]+/\1  ->  /'
+        done | sort -u | head -100
 
         echo
-        echo "=== definitions found in the KSU tree (should be empty for the ones above) ==="
-        for d in drivers/kernelsu fs kernel security mm; do
-          [ -d "$d" ] || continue
+        echo "=== ksu_/susfs_ symbols that ARE defined ==="
+        for d in $ROOTS; do
           find "$d" -name '*.o' -print0 2>/dev/null \
             | xargs -0 -r nm -A --defined-only 2>/dev/null \
-            | grep -E ' (ksu_|susfs_)'
-        done | awk '{print $NF}' | sort -u | head -60
+            | grep -E "$PAT"
+        done | awk '{print $NF}' | sort -u | head -80
 
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats
