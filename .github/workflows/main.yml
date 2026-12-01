@@ -249,6 +249,12 @@ jobs:
           PIN_KERNELSU="08a3b087e49227c8a6731c5f1114998b5e25255b"
           PIN_RESUKISU="94dd3c93c2053a84fd752df6eb85db99b7d70ab8"
           PIN_SUKISU_ULTRA="b20dee702035af09cb2ecb5f35443bbc1747f3e6"
+          # KazeSU kernel source. Deliberately a main commit, not the release
+          # tag: v1.0.1 only implements the *_sucompat hook names while the
+          # kernel patches call ksu_handle_execveat/faccessat/stat/sys_read/
+          # vfs_fstat/sys_reboot, so vmlinux fails to link. The shipped manager
+          # APK still comes from the release (see the kazesu block below).
+          PIN_KAZESU="6b9209f5d76b38c5f91ac28fa151c9736ec0da09"
           declare -A PIN_SUSFS=(
             [susfs_commit_android12_5_10]="9892175b4acec7ee844e113b8d02c0f4d12cdfac"
             [susfs_commit_android13_5_10]="5326e21a7eb232f9e21debdd5164e99bee3d1e2f"
@@ -338,8 +344,9 @@ jobs:
           # KernelSU-Next (next) always builds at latest.
           # With SUSFS off, every root tracks latest instead of pins:
           # SukiSU-Ultra follows main (builtin only matters for SUSFS builds).
-          # KazeSU always follows its latest published release so the kernel
-          # stays in sync with the officially signed manager APK.
+          # KazeSU builds its kernel from a pinned main commit (the release tag
+          # lacks the hook API the kernel patches call) while the manager APK
+          # still comes from the latest release.
           # Scheduled runs default SUSFS on (all features on, see the
           # feature_set computation) - a nightly is a full-featured build.
           if [ "${{ github.event_name }}" = "schedule" ]; then
@@ -365,15 +372,15 @@ jobs:
           emit kowsu_commit "$KOWSU_COMMIT"
           # KazeSU ships its manager only as an officially signed release APK;
           # CI/debug APKs use a different certificate and the kernel refuses
-          # them. Resolve the latest non-prerelease release tag so the kernel
-          # source and the manager APK come from the same release.
+          # them. The kernel source therefore has to be a build that provides
+          # the hook API the kernel patches call: the v1.0.1 release tag only
+          # has the *_sucompat variants, so linking vmlinux fails on
+          # ksu_handle_execveat/faccessat/stat/sys_read/vfs_fstat/sys_reboot and
+          # friends. Build from a pinned main commit instead, and keep the APK
+          # from the release; kernel/Kbuild pins RELEASE_COMMITS so the version
+          # still matches the shipped manager (35056).
           KAZESU_TAG="$(retry curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" https://api.github.com/repos/KazeSU/KazeSU/releases/latest | jq -r '.tag_name // empty' || true)"
-          if [ -n "$KAZESU_TAG" ]; then
-            KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git "refs/tags/${KAZESU_TAG}^{}" || true)"
-            [ -n "$KAZESU_COMMIT" ] || KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git "refs/tags/${KAZESU_TAG}")"
-          else
-            KAZESU_COMMIT="$(resolve_sha https://github.com/KazeSU/KazeSU.git refs/heads/main)"
-          fi
+          KAZESU_COMMIT="$PIN_KAZESU"
           emit kazesu_commit "$KAZESU_COMMIT"
           if [ "$SCHED_SUSFS" = "true" ]; then
             NEXT_COMMIT="$(resolve_sha https://github.com/pershoot/KernelSU-Next.git refs/heads/dev-susfs)"

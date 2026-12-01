@@ -1,7 +1,25 @@
+diff -ruN a/kernel/Kbuild b/kernel/Kbuild
+--- a/kernel/Kbuild	2026-12-01 22:10:06.835068400 +0400
++++ b/kernel/Kbuild	2026-12-01 22:11:11.862008200 +0400
+@@ -277,6 +277,14 @@
+ RELEASE_API_BASE := https://git.zako.shirkneko.top:20004/api/v1/repos/$(REPO_OWNER)/$(REPO_NAME)
+ KSU_RELEASE_VER  := $(shell $(CURL_BIN) -s "$(RELEASE_API_BASE)/releases/latest" 2>/dev/null | grep -o '"tag_name":"[^"]*"' | head -1 | cut -d'"' -f4 | sed 's/^v//')
+ RELEASE_COMMITS  := $(shell $(CURL_BIN) -s -D - -o /dev/null "$(RELEASE_API_BASE)/commits?sha=$(REPO_BRANCH)&limit=1" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9]*\).*/\1/p')
++
++# This tree is built from a commit newer than the manager release that gets
++# flashed alongside it. The manager derives its versionCode from the commit
++# count, so a newer tree reports a higher build number and the manager flags a
++# version mismatch. The shipped APK is the signed v1.0.1 release, whose
++# versionCode is VERSION_BASE + count + VERSION_OFFSET = 30000 + 4060 + 996 =
++# 35056, so pin that count here. Bump it when the shipped manager changes.
++RELEASE_COMMITS  := 4060
+ LOCAL_COUNT     := $(if $(RELEASE_COMMITS),$(RELEASE_COMMITS),$(git_commit_count))
+ KSU_VERSION     := $(if $(LOCAL_COUNT),$(shell expr $(VERSION_BASE) + $(LOCAL_COUNT) + $(VERSION_OFFSET)),$(VERSION_BASE))
+ VERSION_TAG     := $(or $(KSU_RELEASE_VER),$(git_latest_tag),3.0.0)
 diff -ruN a/kernel/Kconfig b/kernel/Kconfig
---- a/kernel/Kconfig	2026-12-01 20:25:11.687465500 +0400
-+++ b/kernel/Kconfig	2026-12-01 20:25:17.334573700 +0400
-@@ -81,4 +81,86 @@
+--- a/kernel/Kconfig	2026-12-01 22:10:06.837422300 +0400
++++ b/kernel/Kconfig	2026-12-01 22:11:17.210675900 +0400
+@@ -155,4 +155,86 @@
  	  instead of the syscall-redirect detail. KPROBES shares probe slots
  	  with KPM; turn this on only after validating KPM coexistence.
  
@@ -89,9 +107,9 @@ diff -ruN a/kernel/Kconfig b/kernel/Kconfig
 +
  endmenu
 diff -ruN a/kernel/core/init.c b/kernel/core/init.c
---- a/kernel/core/init.c	2026-12-01 20:25:11.673123400 +0400
-+++ b/kernel/core/init.c	2026-12-01 20:26:00.142428500 +0400
-@@ -33,6 +33,10 @@
+--- a/kernel/core/init.c	2026-12-01 22:10:06.840539300 +0400
++++ b/kernel/core/init.c	2026-12-01 22:10:34.055858000 +0400
+@@ -38,6 +38,10 @@
  #include "preinit/preinit.h"
  #include "extension/extension.h"
  
@@ -102,7 +120,7 @@ diff -ruN a/kernel/core/init.c b/kernel/core/init.c
  #if defined(__x86_64__) && !defined(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER)
  #include <asm/cpufeature.h>
  #include <linux/version.h>
-@@ -171,6 +175,13 @@
+@@ -205,6 +209,13 @@
      ksu_shell_su_adb_only_init();
  
      ksu_supercalls_init();
@@ -117,8 +135,8 @@ diff -ruN a/kernel/core/init.c b/kernel/core/init.c
      ksu_extension_init();
      ksu_extension_register_all();
 diff -ruN a/kernel/feature/kernel_umount.c b/kernel/feature/kernel_umount.c
---- a/kernel/feature/kernel_umount.c	2026-12-01 20:25:11.683198800 +0400
-+++ b/kernel/feature/kernel_umount.c	2026-12-01 20:25:51.055512100 +0400
+--- a/kernel/feature/kernel_umount.c	2026-12-01 22:10:06.846929800 +0400
++++ b/kernel/feature/kernel_umount.c	2026-12-01 22:10:39.948556600 +0400
 @@ -18,6 +18,10 @@
  #include "runtime/ksud_boot.h"
  #include "ksu.h"
@@ -147,9 +165,9 @@ diff -ruN a/kernel/feature/kernel_umount.c b/kernel/feature/kernel_umount.c
  
      struct mount_entry *entry;
 diff -ruN a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
---- a/kernel/selinux/selinux.c	2026-12-01 21:10:34.777736400 +0400
-+++ b/kernel/selinux/selinux.c	2026-12-01 21:11:07.081575900 +0400
-@@ -110,6 +110,21 @@
+--- a/kernel/selinux/selinux.c	2026-12-01 22:10:06.842541100 +0400
++++ b/kernel/selinux/selinux.c	2026-12-01 22:10:53.719596200 +0400
+@@ -105,6 +105,21 @@
  #define __security_release_secctx security_release_secctx
  #endif
  
@@ -171,7 +189,7 @@ diff -ruN a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
  /*
   * Initialize cached SID values for frequently checked SELinux contexts.
   * Called once after SELinux policy is loaded (post-fs-data).
-@@ -127,6 +142,18 @@
+@@ -122,6 +137,18 @@
          pr_info("Cached su SID: %u\n", cached_su_sid);
      }
  
@@ -190,7 +208,7 @@ diff -ruN a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
      err = security_secctx_to_secid(ZYGOTE_CONTEXT, strlen(ZYGOTE_CONTEXT), &cached_zygote_sid);
      if (err) {
          pr_warn("Failed to cache zygote SID: %d\n", err);
-@@ -234,3 +261,15 @@
+@@ -229,3 +256,15 @@
      }
      commit_creds(cred);
  }
@@ -207,39 +225,30 @@ diff -ruN a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
 +}
 +#endif // CONFIG_KSU_SUSFS
 diff -ruN a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
---- a/kernel/supercall/supercall.c	2026-12-01 20:25:11.665994100 +0400
-+++ b/kernel/supercall/supercall.c	2026-12-01 20:25:43.907271400 +0400
-@@ -18,6 +18,11 @@
+--- a/kernel/supercall/supercall.c	2026-12-01 22:10:06.852164600 +0400
++++ b/kernel/supercall/supercall.c	2026-12-01 22:10:23.816731300 +0400
+@@ -18,6 +18,116 @@
  #include "util.h"
  #include "klog.h" // IWYU pragma: keep
  
 +#ifdef CONFIG_KSU_SUSFS
 +#include <linux/cred.h>
 +#include <linux/susfs.h> // also brings <linux/susfs_def.h> (SUSFS_MAGIC, CMD_SUSFS_*)
-+#endif
 +
- #define KSU_DRIVER_PERMISSION_SU_SESSION (1UL << 0)
- 
- struct ksu_driver_context {
-@@ -114,12 +119,142 @@
-     kfree(tw);
- }
- 
-+#ifdef CONFIG_KSU_SUSFS
 +/*
 + * SUSFS command transport.
 + *
 + * ksud talks to SUSFS with reboot(2): magic1 = KSU_INSTALL_MAGIC1,
 + * magic2 = SUSFS_MAGIC, cmd = CMD_SUSFS_*, arg = pointer to the command struct.
 + * The handlers in fs/susfs.c do kern_path(), copy_from_user() and
-+ * kzalloc(GFP_KERNEL) -- they may sleep, so they cannot run inside a kprobe
-+ * pre_handler (preemption is disabled there and the kernel would report
-+ * "BUG: sleeping function called from invalid context").
++ * kzalloc(GFP_KERNEL), so they may sleep. That rules out running them from the
++ * tracepoint kprobe (preemption disabled there), so the kprobe records the
++ * command and defers it through task_work. TWA_RESUME callbacks run on the way
++ * back to userspace, i.e. before the caller resumes, so the reply is written
++ * before ksud reads it and synchronous commands keep working.
 + *
-+ * The kprobe therefore only records the command and defers it through
-+ * task_work. TWA_RESUME callbacks run on the way back to userspace, i.e.
-+ * before the caller resumes, so the reply is written before ksud reads it --
-+ * synchronous commands such as CMD_SUSFS_SHOW_VERSION keep working.
++ * The manual-hook entry point runs in process context and calls the handlers
++ * directly.
 + */
 +struct ksu_susfs_tw {
 +    struct callback_head cb;
@@ -332,14 +341,33 @@ diff -ruN a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
 +}
 +#endif // CONFIG_KSU_SUSFS
 +
- static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
+ #define KSU_DRIVER_PERMISSION_SU_SESSION (1UL << 0)
+ 
+ struct ksu_driver_context {
+@@ -112,6 +222,16 @@
  {
-     struct pt_regs *real_regs = PT_REAL_REGS(regs);
+     int fd;
+ 
++#ifdef CONFIG_KSU_SUSFS
++    // Process context here, so the SUSFS handlers may sleep and can be called
++    // directly. Only root drives SUSFS.
++    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC) {
++        if (current_uid().val != 0)
++            return -EPERM;
++        return ksu_susfs_handle_cmd(cmd, arg);
++    }
++#endif
++
+     if (magic1 != KSU_INSTALL_MAGIC1 || magic2 != KSU_INSTALL_MAGIC2)
+         return -EINVAL;
+ 
+@@ -154,6 +274,30 @@
      int magic1 = (int)PT_REGS_SYSCALL_PARM1(real_regs);
      int magic2 = (int)PT_REGS_PARM2(real_regs);
  
 +#ifdef CONFIG_KSU_SUSFS
-+    // Only root may drive SUSFS; everyone else keeps the old -EINVAL behaviour.
++    // kprobe context: preemption is off and the SUSFS handlers sleep, so only
++    // record the command and let task_work run it on the way back to user.
 +    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC && current_uid().val == 0) {
 +        struct ksu_susfs_tw *stw;
 +        unsigned int susfs_cmd = (unsigned int)PT_REGS_PARM3(real_regs);
