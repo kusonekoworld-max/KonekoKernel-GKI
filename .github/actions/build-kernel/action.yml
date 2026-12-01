@@ -14,6 +14,11 @@ inputs:
     required: false
     type: boolean
     default: false
+  feature_set:
+    description: 'Feature set string (used to verify CONFIG_KPM actually survived kconfig)'
+    required: false
+    type: string
+    default: ''
 runs:
   using: composite
   steps:
@@ -420,6 +425,42 @@ runs:
           exit 1
         fi
         echo "Page size verified: ${PAGE_SIZE}"
+
+    - name: 'Verify KPM in Generated .config'
+      if: contains(inputs.feature_set, 'KPM')
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel
+      run: |
+        set -euo pipefail
+
+        # set-kernel-config appends CONFIG_KPM=y to gki_defconfig, but kconfig
+        # silently drops symbols the target tree does not define and the build
+        # strips them again through check_defconfig. Without this gate a flavor
+        # without CONFIG_KPM (everything except kazesu/sukisu-ultra) would still
+        # produce a green build labelled "KPM".
+        CONFIG_FILE=""
+        for candidate in \
+          bazel-bin/common/kernel_aarch64_config/out_dir/.config \
+          /home/runner/out/.config; do
+          if [ -f "$candidate" ]; then CONFIG_FILE="$candidate"; break; fi
+        done
+        if [ -z "$CONFIG_FILE" ]; then
+          CONFIG_FILE="$(find bazel-bin/common /home/runner/out -maxdepth 4 -name .config -type f 2>/dev/null | head -n1 || true)"
+        fi
+        if [ -z "$CONFIG_FILE" ]; then
+          echo "ERROR: could not locate the generated .config; KPM cannot be verified." >&2
+          exit 1
+        fi
+
+        echo "Verifying KPM using $CONFIG_FILE"
+        grep -E '^(# )?CONFIG_(KPM|KALLSYMS|KALLSYMS_ALL)' "$CONFIG_FILE" || true
+
+        if ! grep -qx 'CONFIG_KPM=y' "$CONFIG_FILE"; then
+          echo "ERROR: feature_set requested KPM but CONFIG_KPM=y is missing from $CONFIG_FILE." >&2
+          echo "Only kazesu and sukisu-ultra define CONFIG_KPM; other flavors silently drop the symbol." >&2
+          exit 1
+        fi
+        echo "KPM verified: CONFIG_KPM=y"
 
     - name: 'Gather Build Artifacts'
       shell: bash

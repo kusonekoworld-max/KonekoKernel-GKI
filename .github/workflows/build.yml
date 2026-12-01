@@ -221,6 +221,34 @@ jobs:
         flavor: ${{ inputs.root_flavor }}
         commit: ${{ inputs.root_commit }}
 
+    # KPM (Kernel Patch Module) is a root-implementation feature, not a kernel
+    # one: only trees that define `config KPM` in kernel/Kconfig can build it.
+    # As of now that is kazesu (kernel/Kconfig:102) and sukisu-ultra
+    # (kernel/Kconfig:28); tiann/KernelSU, KernelSU-Next, ReSukiSU and KowSU
+    # ship an identical Kconfig without the symbol.
+    - name: Enable KPM
+      if: >-
+        contains(inputs.feature_set, 'KPM') &&
+        (inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          CONFIG_KPM=y
+          CONFIG_KALLSYMS=y
+          CONFIG_KALLSYMS_ALL=y
+
+    # 'All' expands to next/kernelsu/resukisu, none of which have KPM. Failing
+    # here would break the default matrix, so this is a loud no-op instead; the
+    # build-kernel .config check is the backstop for flavors that do claim KPM.
+    - name: Skip KPM for flavors without CONFIG_KPM
+      if: >-
+        contains(inputs.feature_set, 'KPM') &&
+        !(inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
+      shell: bash
+      run: |
+        echo "WARNING: KPM requested, but root_flavor='${{ inputs.root_flavor }}' does not define CONFIG_KPM." >&2
+        echo "WARNING: this build will ship without KPM. Supported flavors: kazesu, sukisu-ultra." >&2
+
     - name: Mark No Root build metadata
       if: inputs.root_flavor == 'none'
       shell: bash
@@ -287,8 +315,9 @@ jobs:
         set -euo pipefail
         # KernelSU-Next (next) always uses the latest susfs4ksu gki branch tip so
         # SUSFS stays API-matched to the always-latest KernelSU-Next tree. All
-        # other roots (kernelsu, resukisu, sukisu-ultra, kazesu) use the pinned
-        # verified SUSFS commit.
+        # other roots (kernelsu, resukisu, sukisu-ultra) use the pinned verified
+        # SUSFS commit. kazesu never reaches this step -- its SUSFS build is
+        # skipped above because the tree has no kernel-side SUSFS.
         if [ "${{ inputs.root_flavor }}" = "next" ]; then
           BRANCH="gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}"
           SUSFS_COMMIT="$(git ls-remote https://gitlab.com/simonpunk/susfs4ksu.git "refs/heads/${BRANCH}" | cut -f1)"
@@ -299,8 +328,25 @@ jobs:
         fi
         echo "commit=${SUSFS_COMMIT}" >> "$GITHUB_OUTPUT"
 
+    # KazeSU has no kernel-side SUSFS, and applying the patches anyway produces a
+    # kernel that advertises SUSFS while containing none of it:
+    #   * kernel/Kconfig defines no CONFIG_KSU_SUSFS, so the ten CONFIG_KSU_SUSFS*
+    #     symbols written by susfs-config are silently dropped by kconfig;
+    #   * the patch adds `obj-$(CONFIG_KSU_SUSFS) += susfs.o` to fs/Makefile, so
+    #     fs/susfs.c never compiles and every `#ifdef CONFIG_KSU_SUSFS` in fs/* is
+    #     dead code;
+    #   * kernel/extension/susfs_extension.c is a stub that returns -EOPNOTSUPP,
+    #     and CMD_SUSFS_* exists only in userspace (ksud), never in the kernel;
+    #   * the only kernel-side handler available upstream
+    #     (simonpunk's 10_enable_susfs_for_ksu.patch) rewrites KSU's process-marking
+    #     model (susfs_is_current_proc_no_su replaces ksu_mark_running_process and
+    #     drops late-load/bundled/tp_marker), which KazeSU does not share.
+    # Skipping keeps the build honest; wiring SUSFS here needs a kernel port in
+    # KazeSU itself, not a CI change.
     - name: SUSFS
-      if: contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All'
+      if: >-
+        (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All') &&
+        inputs.root_flavor != 'kazesu'
       uses: ./.github/actions/susfs
       with:
         susfs_commit: ${{ steps.susfs-cm.outputs.commit }}
@@ -310,6 +356,14 @@ jobs:
         os_patch_level: ${{ inputs.os_patch_level }}
         sublevel: ${{ steps.extract.outputs.sublevel }}
         root_flavor: ${{ inputs.root_flavor }}
+
+    - name: Note unavailable SUSFS for KazeSU
+      if: >-
+        (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All') &&
+        inputs.root_flavor == 'kazesu'
+      shell: bash
+      run: |
+        echo "::warning title=SUSFS skipped for KazeSU::KazeSU has no kernel-side SUSFS (no CONFIG_KSU_SUSFS, stub extension, no CMD_SUSFS handler). Building without it instead of shipping a kernel that advertises SUSFS and contains none."
 
     - name: Fix selinux_hide pointer-bool-conversion on 6.6+ (ALL branches)
       shell: bash
@@ -421,12 +475,26 @@ jobs:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
+    # KazeSU already ships NoMount as an out-of-tree LKM that ksud loads by
+    # itself, so patching the in-tree hooks here would give the device two
+    # drivers for the same v22 protocol. Skip it for that flavor only.
     - name: Integrate NoMount
-      if: contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All'
+      if: >-
+        (contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All') &&
+        inputs.root_flavor != 'kazesu'
       uses: ./.github/actions/nomount
       with:
         commit: ${{ inputs.nomount_commit }}
         kernel_version: ${{ inputs.kernel_version }}
+
+    - name: Note built-in NoMount for KazeSU
+      if: >-
+        (contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All') &&
+        inputs.root_flavor == 'kazesu'
+      shell: bash
+      run: |
+        echo "NoMount: skipped in-tree integration for kazesu."
+        echo "KazeSU vendors the driver at userspace/nomount/kernel/src and ksud loads it (protocol v22)."
 
     - name: Apply ABI Compare Bypass
       if: false
@@ -567,6 +635,7 @@ jobs:
       with:
         version: ${{ inputs.version }}
         page_size: ${{ inputs.page_size }}
+        feature_set: ${{ inputs.feature_set }}
 
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats
@@ -626,11 +695,37 @@ jobs:
 
         # NoMount is optional (nomount_commit input is always populated, so
         # feature_set is the only reliable signal for whether it was built).
+        #
+        # KazeSU is the exception: it vendors NoMount as an out-of-tree LKM
+        # (userspace/nomount/kernel/src, CONFIG_NOMOUNT=m) and ksud loads it
+        # itself, so the in-tree hooks this harness applies would register a
+        # second driver speaking the same v22 protocol. See
+        # userspace/nomount/UPSTREAM.md in KazeSU ("Deliberately not imported:
+        # kernel/setup.sh ... OriginSU builds NoMount as an out-of-tree module").
         NOMOUNT_ENABLED="false"
+        NOMOUNT_MODE="none"
         if [ "${{ contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All' }}" = "true" ]; then
-          NOMOUNT_ENABLED="true"
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ]; then
+            NOMOUNT_MODE="built-in (ksud)"
+          else
+            NOMOUNT_ENABLED="true"
+            NOMOUNT_MODE="in-tree"
+          fi
         fi
-        
+
+        # KPM only exists on trees that define `config KPM`; build-kernel fails
+        # the job when CONFIG_KPM=y is missing from the generated .config, so
+        # this flag just keeps the summary honest.
+        KPM_ENABLED="false"
+        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
+            KPM_ENABLED="true"
+          fi
+        fi
+        echo "KPM_ENABLED=${KPM_ENABLED}" >> "$GITHUB_ENV"
+        echo "NOMOUNT_MODE=${NOMOUNT_MODE}" >> "$GITHUB_ENV"
+
+
         # Determine build status
         if [ "${{ job.status }}" = "success" ]; then
           STATUS="[+] Success"
@@ -658,7 +753,18 @@ jobs:
         else
           NOMOUNT_SHA="N/A"
         fi
-        SUSFS_SHA="${SUSFS_COMMIT:-${{ inputs.susfs_commit }}}"
+        # SUSFS is skipped for kazesu (see the SUSFS step), so its rows must not
+        # report a commit that was never applied.
+        SUSFS_ENABLED="false"
+        if [ "${{ contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All' }}" = "true" ] && [ "${{ inputs.root_flavor }}" != "kazesu" ]; then
+          SUSFS_ENABLED="true"
+        fi
+        if [ "$SUSFS_ENABLED" = "true" ]; then
+          SUSFS_SHA="${SUSFS_COMMIT:-${{ inputs.susfs_commit }}}"
+        else
+          SUSFS_SHA="N/A"
+        fi
+        echo "SUSFS_ENABLED=${SUSFS_ENABLED}" >> "$GITHUB_ENV"
         
         # Get SUSFS version from susfs.h if available
         SUSFS_VER="N/A"
@@ -691,9 +797,18 @@ jobs:
           echo "| **Root Manager** | ${ROOT_MANAGER} |"
           echo "| **Root Version** | ${ROOT_VERSION} |"
           echo "| **Root Commit** | ${ROOT_SHA} |"
-          echo "| **SUSFS Version** | ${SUSFS_VER} |"
-          echo "| **SUSFS Commit** | ${SUSFS_SHA} |"
-          echo "| **NoMount Commit** | ${NOMOUNT_SHA} |"
+          if [ "$SUSFS_ENABLED" = "true" ]; then
+            echo "| **SUSFS Version** | ${SUSFS_VER} |"
+            echo "| **SUSFS Commit** | ${SUSFS_SHA} |"
+          else
+            echo "| **SUSFS** | not available for this root flavor |"
+          fi
+          if [ "$NOMOUNT_ENABLED" = "true" ]; then
+            echo "| **NoMount Commit** | ${NOMOUNT_SHA} |"
+          else
+            echo "| **NoMount** | ${NOMOUNT_MODE} |"
+          fi
+          echo "| **KPM** | $([ "${KPM_ENABLED}" = "true" ] && echo enabled || echo disabled) |"
           echo "| **Feature Set** | ${{ inputs.feature_set }} |"
           echo "| **Variant** | ${{ inputs.variant }} |"
           echo "| **Page Size** | ${{ inputs.page_size }} |"
@@ -727,9 +842,20 @@ jobs:
         # NoMount is optional: only resolve its artifact when requested.
         # (nomount_commit input is always populated, so feature_set is the
         # only reliable signal for whether NoMount was integrated.)
+        # kazesu never gets the in-tree integration -- it carries NoMount as an
+        # out-of-tree LKM inside ksud -- so it must not claim the module commit.
         NOMOUNT_ENABLED="false"
         if [ "${{ contains(inputs.feature_set, 'NoMount') || inputs.feature_set == 'All' }}" = "true" ]; then
-          NOMOUNT_ENABLED="true"
+          if [ "${{ inputs.root_flavor }}" != "kazesu" ]; then
+            NOMOUNT_ENABLED="true"
+          fi
+        fi
+
+        KPM_ENABLED="false"
+        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
+            KPM_ENABLED="true"
+          fi
         fi
 
         if [ "$NOMOUNT_ENABLED" = "true" ]; then
@@ -828,6 +954,8 @@ jobs:
           --arg nomount_module_commit "$NOMOUNT_MODULE_COMMIT" \
           --arg nomount_module_url "$nomount_module_url" \
           --arg nomount_module_sha256 "$nomount_module_sha256" \
+          --arg kpm "$KPM_ENABLED" \
+          --arg nomount_mode "${NOMOUNT_MODE:-none}" \
           --arg status "Build-verified only" \
           --arg catalog_availability "eligible-with-provenance-and-checksums" \
           --arg device_compatibility "not-validated" \
@@ -843,6 +971,8 @@ jobs:
             },
             susfs_revision: $susfs_commit,
             nomount_commit: $nomount_commit,
+            nomount_mode: $nomount_mode,
+            kpm: ($kpm == "true"),
             android_branch: $android_branch,
             kmi: $kmi,
             page_size: $page_size,

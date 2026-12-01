@@ -80,6 +80,11 @@ Recommended settings for a first build:
 
 Root Flavor choices are `KernelSU-Next`, `KernelSU`, `ReSukiSU`, `SukiSU-Ultra`, `KowSU`, `KazeSU`, `No Root`, or `All`. `All` builds only KernelSU-Next, KernelSU, and ReSukiSU. `KowSU` always tracks the latest `master` tip and errors out if SUSFS is enabled. `KazeSU` tracks the latest published KazeSU release so the kernel matches the officially signed manager APK, and its manager is always fetched from that release (never built from source). `No Root` produces a kernel with no root implementation (and no manager APK). Install the matching manager after flashing a rooted build; see [Post-install Setup](post-install.md).
 
+`KazeSU` differs from the other flavors in two ways worth knowing before you dispatch a build:
+
+- **NoMount** is skipped for `KazeSU`. KazeSU vendors NoMount as an out-of-tree LKM (`userspace/nomount/kernel/src`) and its `ksud` loads the driver and generates the injection rules itself, so the in-tree hooks this repository applies would register a second driver for the same protocol. The summary reports `NoMount: built-in (ksud)` instead of a commit.
+- **SUSFS** is skipped for `KazeSU` and the build logs a warning. KazeSU's `kernel/Kconfig` defines no `CONFIG_KSU_SUSFS`, `kernel/extension/susfs_extension.c` is a stub returning `-EOPNOTSUPP`, and `CMD_SUSFS_*` exists only in userspace. Applying the patches anyway compiles a kernel that advertises SUSFS and contains none of it (the patch adds `obj-$(CONFIG_KSU_SUSFS) += susfs.o`, so `fs/susfs.c` never builds). Wiring SUSFS here needs a kernel-side port in KazeSU, not a CI change.
+
 ### Example: Current Android 15 / Linux 6.6 LTS
 
 Use:

@@ -17,6 +17,20 @@ Kernel-based su and root access management for Android.
 
 ---
 
+## Kernel Patch Module (KPM)
+
+Loadable kernel modules for root implementations built on [KernelPatch](https://github.com/bmax121/KernelPatch).
+
+| Item | Value |
+|------|-------|
+| Config | `CONFIG_KPM=y` (+ `CONFIG_KALLSYMS=y`, `CONFIG_KALLSYMS_ALL=y`) |
+| Toggle | `use_kpm` on a manual dispatch — off by default and off for nightlies, because KPM may affect stability |
+| Supported flavors | `KazeSU`, `SukiSU-Ultra` — the only trees that define `config KPM` in `kernel/Kconfig` |
+
+Requesting KPM with any other flavor (including `All`) is not an error: the build logs a warning and ships without KPM. If a flavor claims KPM, the build fails unless `CONFIG_KPM=y` is present in the generated `.config` — kconfig drops unknown symbols silently, so this check is the only thing standing between a typo and a green build with no KPM in it.
+
+---
+
 ## Root Hiding
 
 | Feature | Description | Source |
@@ -36,6 +50,9 @@ Kernel-based su and root access management for Android.
 
 > [!NOTE]
 > Only one is required if mounting modules.
+
+> [!IMPORTANT]
+> **KazeSU** builds skip the in-tree NoMount integration. KazeSU vendors NoMount as an out-of-tree LKM and its `ksud` loads the driver itself, so the in-tree hooks would give the device a second driver for the same protocol. The build summary reports `NoMount: built-in (ksud)`.
 
 <details>
 <summary>Which one should I use?</summary>

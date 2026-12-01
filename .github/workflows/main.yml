@@ -96,6 +96,10 @@ on:
         description: "NoMount"
         type: boolean
         default: true
+      use_kpm:
+        description: "KPM (Kernel Patch Module) — only KazeSU and SukiSU-Ultra ship CONFIG_KPM; other flavors ignore it"
+        type: boolean
+        default: false
       use_bbg:
         description: "Baseband Guard"
         type: boolean
@@ -611,23 +615,26 @@ jobs:
 
           # Scheduled (nightly) runs carry NO inputs - the use_* booleans are
           # empty strings, not true - so read them with schedule defaults:
-          # every feature ON (matching the dispatch defaults) except Perf,
-          # which is opt-in on dispatch and stays off for nightlies.
+          # every feature ON (matching the dispatch defaults) except Perf and
+          # KPM, which are opt-in: KazeSU's own Kconfig warns that KPM "may
+          # affect system stability", so it never turns itself on unattended.
           if [ "${{ github.event_name }}" = "schedule" ]; then
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_NTSYNC=true;  F_PTRACE=true; F_UNICODE=true
-            F_BPF=true;    F_PERF=false
+            F_BPF=true;    F_PERF=false;   F_KPM=false
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
             F_DS="${{ inputs.use_ds }}";          F_NTSYNC="${{ inputs.use_ntsync }}"
             F_PTRACE="${{ inputs.use_ptrace }}";  F_UNICODE="${{ inputs.use_unicode }}"
             F_BPF="${{ inputs.use_bpf }}";        F_PERF="${{ inputs.use_perf }}"
+            F_KPM="${{ inputs.use_kpm }}"
           fi
 
           FEATURES=""
           [ "$F_SUSFS" = "true" ] && FEATURES="${FEATURES}SUSFS+"
           [ "$F_NOMOUNT" = "true" ] && FEATURES="${FEATURES}NoMount+"
+          [ "$F_KPM" = "true" ] && FEATURES="${FEATURES}KPM+"
           [ "$F_BBG" = "true" ] && FEATURES="${FEATURES}BBG+"
           [ "$F_NET" = "true" ] && FEATURES="${FEATURES}NET+"
           [ "$F_DS" = "true" ] && FEATURES="${FEATURES}DS+"
@@ -1684,6 +1691,7 @@ jobs:
           USE_UNICODE: ${{ inputs.use_unicode || (github.event_name == 'schedule' && true) || false }}
           USE_BPF: ${{ inputs.use_bpf || (github.event_name == 'schedule' && true) || false }}
           USE_PERF: ${{ inputs.use_perf || false }}
+          USE_KPM: ${{ inputs.use_kpm || false }}
           USE_CACHE: ${{ inputs.use_cache || (github.event_name == 'schedule' && true) || false }}
           PAGE_SIZE: ${{ inputs.page_size || '4k' }}
           KERNEL_BUILD_VERSION: ${{ inputs.kernel_build_version || 'All' }}
@@ -1730,8 +1738,20 @@ jobs:
           root = env("ROOT_FLAVOR","All")
           if root.startswith("All"): root = "All"
           feats=[]
-          if env("USE_SUSFS","true")=="true": feats.append("SUSFS")
-          if env("USE_NOMOUNT","true")=="true": feats.append("NoMount")
+          # KazeSU has no kernel-side SUSFS (no CONFIG_KSU_SUSFS, stub extension,
+          # no CMD_SUSFS handler), and the build skips the patches for it, so the
+          # notes must not list SUSFS as a delivered feature there.
+          if env("USE_SUSFS","true")=="true":
+              feats.append("SUSFS (n/a on KazeSU)" if root=="KazeSU" else "SUSFS")
+          # KazeSU carries NoMount as an out-of-tree LKM loaded by ksud instead of
+          # the in-tree hooks this repo applies, so say so rather than implying a
+          # commit-pinned integration.
+          if env("USE_NOMOUNT","true")=="true":
+              feats.append("NoMount (built-in, ksud)" if root=="KazeSU" else "NoMount")
+          # KPM only exists on trees that define CONFIG_KPM (kazesu, sukisu-ultra);
+          # listing it for any other flavor would advertise a feature the kernel
+          # does not contain.
+          if env("USE_KPM","false")=="true" and root in ("KazeSU","SukiSU-Ultra"): feats.append("KPM")
           if env("USE_BBG","true")=="true": feats.append("Baseband Guard")
           if env("USE_DS","true")=="true": feats.append("DroidSpaces-OSS")
           if env("USE_NET","true")=="true": feats.append("Networking")
