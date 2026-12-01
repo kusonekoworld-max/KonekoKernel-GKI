@@ -620,6 +620,32 @@ jobs:
         page_size: ${{ inputs.page_size }}
         feature_set: ${{ inputs.feature_set }}
 
+    # A vmlinux link failure only names the missing symbol, never the object
+    # that wanted it. For root-implementation symbols the caller is what
+    # matters (kernel hook patch vs KSU source), so print both sides.
+    - name: Diagnose unresolved symbols
+      if: failure()
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel
+      run: |
+        set -uo pipefail
+        echo "=== unresolved symbols referenced by objects ==="
+        for d in drivers/kernelsu fs kernel security mm; do
+          [ -d "$d" ] || continue
+          find "$d" -name '*.o' -print0 2>/dev/null \
+            | xargs -0 -r nm -A -u 2>/dev/null \
+            | grep -E '(ksu_|susfs_|fake_status|initialize_fake_status)'
+        done | sed -E 's/^([^:]+):[[:space:]]+U[[:space:]]+/\1  ->  /' | sort -u | head -80
+
+        echo
+        echo "=== definitions found in the KSU tree (should be empty for the ones above) ==="
+        for d in drivers/kernelsu fs kernel security mm; do
+          [ -d "$d" ] || continue
+          find "$d" -name '*.o' -print0 2>/dev/null \
+            | xargs -0 -r nm -A --defined-only 2>/dev/null \
+            | grep -E ' (ksu_|susfs_)'
+        done | awk '{print $NF}' | sort -u | head -60
+
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats
       with:

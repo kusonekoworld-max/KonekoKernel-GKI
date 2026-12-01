@@ -146,6 +146,66 @@ diff -ruN a/kernel/feature/kernel_umount.c b/kernel/feature/kernel_umount.c
      const struct cred *saved = override_creds(ksu_cred);
  
      struct mount_entry *entry;
+diff -ruN a/kernel/selinux/selinux.c b/kernel/selinux/selinux.c
+--- a/kernel/selinux/selinux.c	2026-12-01 21:10:34.777736400 +0400
++++ b/kernel/selinux/selinux.c	2026-12-01 21:11:07.081575900 +0400
+@@ -110,6 +110,21 @@
+ #define __security_release_secctx security_release_secctx
+ #endif
+ 
++#ifdef CONFIG_KSU_SUSFS
++/*
++ * SUSFS keeps its own copies of two SIDs because fs/namespace.c (the
++ * SUS_MOUNT hooks) and the open-redirect code reference them as extern.
++ * KazeSU already resolves the same contexts in cache_sid(), so mirror the
++ * values there instead of asking SELinux twice.
++ */
++#define SUSFS_PRIV_APP_CONTEXT "u:r:priv_app:s0:c512,c768"
++
++u32 susfs_ksu_sid __read_mostly = 0;
++u32 susfs_priv_app_sid __read_mostly = 0;
++
++bool susfs_is_current_ksu_domain(void);
++#endif // CONFIG_KSU_SUSFS
++
+ /*
+  * Initialize cached SID values for frequently checked SELinux contexts.
+  * Called once after SELinux policy is loaded (post-fs-data).
+@@ -127,6 +142,18 @@
+         pr_info("Cached su SID: %u\n", cached_su_sid);
+     }
+ 
++#ifdef CONFIG_KSU_SUSFS
++    susfs_ksu_sid = cached_su_sid;
++    if (security_secctx_to_secid(SUSFS_PRIV_APP_CONTEXT, strlen(SUSFS_PRIV_APP_CONTEXT),
++                                 &susfs_priv_app_sid)) {
++        pr_warn("Failed to cache priv_app SID for SUSFS\n");
++        susfs_priv_app_sid = 0;
++    } else {
++        pr_info("SUSFS: cached ksu SID %u, priv_app SID %u\n",
++                susfs_ksu_sid, susfs_priv_app_sid);
++    }
++#endif
++
+     err = security_secctx_to_secid(ZYGOTE_CONTEXT, strlen(ZYGOTE_CONTEXT), &cached_zygote_sid);
+     if (err) {
+         pr_warn("Failed to cache zygote SID: %d\n", err);
+@@ -234,3 +261,15 @@
+     }
+     commit_creds(cred);
+ }
++
++#ifdef CONFIG_KSU_SUSFS
++/*
++ * fs/namespace.c's SUS_MOUNT hooks call this to tell whether the current task
++ * runs in the KSU domain. KazeSU already has the SID comparison helper, so
++ * reuse it rather than duplicating the cred walk.
++ */
++bool susfs_is_current_ksu_domain(void)
++{
++    return unlikely(is_sid_match(current_cred(), cached_su_sid, KERNEL_SU_CONTEXT));
++}
++#endif // CONFIG_KSU_SUSFS
 diff -ruN a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
 --- a/kernel/supercall/supercall.c	2026-12-01 20:25:11.665994100 +0400
 +++ b/kernel/supercall/supercall.c	2026-12-01 20:25:43.907271400 +0400
