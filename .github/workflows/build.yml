@@ -654,6 +654,21 @@ jobs:
             | grep -E "$PAT"
         done | awk '{print $NF}' | sort -u | head -80
 
+        # vmlinux.o only proves the symbol is unresolved, not who wants it.
+        # The call sites are what matter: a kernel-side hook patch names the
+        # file it was pasted into, KSU source names its own.
+        echo
+        echo "=== call sites in the source tree (file:line) ==="
+        grep -rn --include='*.c' --include='*.h' \
+          -E 'ksu_handle_execveat|ksu_handle_faccessat|ksu_handle_stat|ksu_handle_sys_read|ksu_handle_vfs_fstat|ksu_handle_sys_reboot|ksu_selinux_hide_running|ksu_is_input_hook_enabled|ksu_is_init_rc_hook_enabled|initialize_fake_status' \
+          . 2>/dev/null | grep -vE '^\./(KazeSU|KernelSU)/' | head -40
+
+        echo
+        echo "=== same, inside the root implementation checkout ==="
+        grep -rn --include='*.c' --include='*.h' \
+          -E 'ksu_handle_execveat|ksu_selinux_hide_running|initialize_fake_status' \
+          ./KazeSU 2>/dev/null | head -20
+
     - name: Get Cache Stats
       uses: ./.github/actions/cache-stats
       with:
