@@ -36,11 +36,11 @@ Durability and flash wear are not tunables. The following are shipped off or abs
 
 - **No zram writeback.** Incompressible pages are dropped, not evicted to `/data`. Writeback is the single largest source of background random writes on phone-grade eMMC/UFS.
 - **No widened journal commit window.** `JBD2_DEFAULT_MAX_COMMIT_AGE` stays at the stock 5 s, `DEF_MIN_FSYNC_BLOCKS` stays at 8. The "performance" patches that raised them to 30 s and 20 are not applied.
-- **No MGLRU forced on.** Reclaim uses the stock LRU unless you opt in.
+- **No MGLRU override.** `CONFIG_LRU_GEN=y` is set by GKI's own defconfig for this tree, so MGLRU is active; this fork neither adds to nor removes from that. (It used to also force `LRU_GEN_ENABLED` and assert it, which only obscured that the decision was GKI's.)
 - **No scheduler downgrade to `none`.** The screen-off engine picks `bfq`, then `mq-deadline`, then `kyber`; it never falls back to the `none` passthrough.
 
 > [!NOTE]
-> `CONFIG_TMPFS_XATTR` / `CONFIG_TMPFS_POSIX_ACL` are not listed as features here: GKI already sets both, so there is nothing this kernel adds.
+> `CONFIG_TMPFS_XATTR` / `CONFIG_TMPFS_POSIX_ACL` are set explicitly because GKI does **not** set them: `android13-5.15/gki_defconfig` only carries `CONFIG_TMPFS=y`, and `fs/Kconfig` defaults `TMPFS_XATTR` to `n` (with `TMPFS_POSIX_ACL` unset). They are baseline, not an extra.
 
 > [!TIP]
 > Full documentation: [Wiki](https://github.com/WildKernels/GKI_KernelSU_SUSFS/wiki)

@@ -292,7 +292,7 @@ runs:
       # SUSFS silently missing from every KazeSU build. Mirror the symbol set
       # susfs4ksu's 10_enable_susfs_for_ksu.patch adds for tiann's tree so the
       # susfs-config defconfig lines resolve against real symbols.
-      if: inputs.flavor == 'kazesu' && inputs.susfs
+      if: inputs.flavor == 'kazesu' && inputs.susfs == 'true'
       shell: bash
       working-directory: ${{ github.workspace }}/kernel
       run: |
@@ -372,7 +372,7 @@ runs:
       # KPM (Kernel Patch Modules, APatch/KernelPatch-based) is built into the
       # KazeSU kernel tree behind CONFIG_KPM. Enable the kallsyms dependencies
       # explicitly so they cannot be dropped by a later defconfig pass.
-      if: inputs.flavor == 'kazesu' && inputs.kpm
+      if: inputs.flavor == 'kazesu' && inputs.kpm == 'true'
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |

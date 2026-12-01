@@ -562,7 +562,10 @@ runs:
 
         present_forbidden=()
         for kv in "${forbidden[@]}"; do
-          if grep -qx "$kv" "$CONFIG_FILE"; then
+          sym="${kv%%=*}"
+          # Match =y and =m: a tristate symbol promoted to a module is just as
+          # wrong as one built in, and grep -qx on the exact line would miss it.
+          if grep -qE "^${sym}=[ym]$" "$CONFIG_FILE"; then
             present_forbidden+=("$kv")
           fi
         done

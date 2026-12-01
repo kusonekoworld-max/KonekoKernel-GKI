@@ -16,7 +16,9 @@ runs:
   using: composite
   steps:
     - name: Activate Bypass
-      if: inputs.allow_version_mismatch
+      # Composite action inputs are strings (metadata has no `type` field),
+      # so a truthiness check would treat "false" as true. Compare explicitly.
+      if: inputs.allow_version_mismatch == 'true'
       shell: bash
       working-directory: ${{ github.workspace }}/kernel
       run: |

@@ -13,10 +13,13 @@ runs:
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
-          # CONFIG_TMPFS_XATTR / CONFIG_TMPFS_POSIX_ACL used to be listed here
-          # and in README as a feature. Both are already =y in gki_defconfig,
-          # so the lines were a no-op advertising something the kernel always
-          # shipped. Dropped rather than kept as decoration.
+          # tmpfs extended attributes and POSIX ACLs. These are NOT enabled by
+          # GKI: upstream android13-5.15 gki_defconfig only sets CONFIG_TMPFS=y,
+          # and fs/Kconfig gives TMPFS_XATTR `default n` while TMPFS_POSIX_ACL
+          # has no default at all. Removing these two lines silently disables
+          # both. TMPFS_POSIX_ACL selects TMPFS_XATTR and FS_POSIX_ACL.
+          CONFIG_TMPFS_XATTR=y
+          CONFIG_TMPFS_POSIX_ACL=y
           CONFIG_OVERLAY_FS=y
           CONFIG_KALLSYMS=y
           CONFIG_KALLSYMS_ALL=y
