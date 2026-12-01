@@ -53,74 +53,14 @@ runs:
         echo "Applying SUSFS enable patch to KernelSU (tiann) checkout (kernel/KernelSU/kernel)"
         patch -p1 < "$PATCH"
 
-    - name: Enable SUSFS for KazeSU
-      # KazeSU ships no kernel-side SUSFS of its own: kernel/Kconfig has no
-      # CONFIG_KSU_SUSFS, so fs/susfs.c (added by the patches below) never
-      # compiled and every #ifdef CONFIG_KSU_SUSFS in fs/* was dead code.
-      # This patch adds the Kconfig menu, the SUSFS_MAGIC branch in the reboot
-      # kprobe (deferred through task_work, because the handlers sleep), the
-      # susfs_init() call, and the process marking the hiding predicates read.
-      # The upstream susfs4ksu patch cannot be used here: it is written for
-      # KernelSU-Next and deletes KazeSU's dual hook-mode objects.
-      if: inputs.root_flavor == 'kazesu'
-      shell: bash
-      working-directory: ${{ github.workspace }}/kernel/KazeSU
-      run: |
-        set -euo pipefail
-        PATCH="${{ github.workspace }}/.github/patches/kazesu/10_enable_susfs_for_ksu-kazesu.patch"
-        if [ ! -f "$PATCH" ]; then
-          echo "Missing KazeSU SUSFS enable patch at $PATCH" >&2
-          exit 1
-        fi
-        echo "Applying SUSFS enable patch to KazeSU checkout (kernel/KazeSU/kernel)"
-        # --forward keeps re-runs idempotent; -N refuses to apply reversed hunks.
-        # The patch is generated against one KazeSU commit, so a tree that moved
-        # on rejects it -- say what to do instead of leaving bare rejects.
-        if ! patch -p1 --forward --batch < "$PATCH"; then
-          echo "::error title=KazeSU SUSFS patch rejected::.github/patches/kazesu/10_enable_susfs_for_ksu-kazesu.patch is pinned to one KazeSU commit but the checkout is $(git rev-parse HEAD). Regenerate the patch against that commit and bump PIN_KAZESU, or dispatch with commit_mode=verified to build the pinned tree."
-          exit 1
-        fi
+    # KazeSU does not carry SUSFS in the kernel tree and must not be patched
+    # to: it ships SUSFS as a loadable module ("SUSFS guard LKM", loaded by
+    # ksud susfs load / autoload). Forcing the in-tree port in would make the
+    # susfs4ksu patch insert KSU call sites into fs/exec.c, fs/stat.c,
+    # fs/read_write.c and security/selinux/* that KazeSU does not implement
+    # under those names, so vmlinux fails to link. Leave the tree alone and
+    # let the LKM provide SUSFS at runtime.
 
-    - name: Align KazeSU kernel version with the shipped manager APK
-      # The kernel is built from main but the manager APK ships from the release,
-      # and the manager flags a mismatch when the two build numbers differ. The
-      # patch bakes in a RELEASE_COMMITS value for the current APK; recompute it
-      # from the release asset name (KazeSU_v1.0.1_35056-arm64-v8a-release.apk)
-      # so a new release does not need a hand edit.
-      if: inputs.root_flavor == 'kazesu'
-      shell: bash
-      working-directory: ${{ github.workspace }}/kernel/KazeSU
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-
-        CODE="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" \
-          https://api.github.com/repos/KazeSU/KazeSU/releases/latest 2>/dev/null \
-          | jq -r '[.assets[].name
-                    | match("_([0-9]{4,})-[A-Za-z0-9_]+-release\\.apk$")
-                    | .captures[0].string] | first // empty' 2>/dev/null || true)"
-
-        if ! [[ "$CODE" =~ ^[0-9]+$ ]]; then
-          echo "::warning title=KazeSU version not aligned::Could not read the manager versionCode from the latest release assets; keeping the value baked into the patch. The manager may flag a version mismatch."
-          exit 0
-        fi
-
-        BASE="$(grep -oP '^VERSION_BASE\s*:=\s*\K[0-9]+' kernel/Kbuild || true)"
-        OFFSET="$(grep -oP '^VERSION_OFFSET\s*:=\s*\K[0-9]+' kernel/Kbuild || true)"
-        if ! [[ "$BASE" =~ ^[0-9]+$ && "$OFFSET" =~ ^[0-9]+$ ]]; then
-          echo "::warning title=KazeSU version not aligned::VERSION_BASE/VERSION_OFFSET not found in kernel/Kbuild; keeping the baked-in RELEASE_COMMITS."
-          exit 0
-        fi
-
-        COUNT=$(( CODE - BASE - OFFSET ))
-        if [ "$COUNT" -le 0 ]; then
-          echo "::warning title=KazeSU version not aligned::Manager versionCode ${CODE} is not above ${BASE}+${OFFSET}; keeping the baked-in RELEASE_COMMITS."
-          exit 0
-        fi
-
-        sed -i "s/^RELEASE_COMMITS  := .*/RELEASE_COMMITS  := ${COUNT}/" kernel/Kbuild
-        echo "KazeSU: manager versionCode ${CODE} -> RELEASE_COMMITS=${COUNT} (KSU_VERSION=$((BASE + COUNT + OFFSET)))"
 
     - name: Enable SUSFS Kernel Configs
       uses: ./.github/actions/susfs-config

@@ -328,16 +328,17 @@ jobs:
         fi
         echo "commit=${SUSFS_COMMIT}" >> "$GITHUB_OUTPUT"
 
-    # KazeSU has no kernel-side SUSFS upstream, but the harness supplies it:
-    # .github/actions/susfs applies .github/patches/kazesu/... which adds the
-    # CONFIG_KSU_SUSFS menu, the SUSFS_MAGIC branch in the reboot kprobe
-    # (deferred through task_work, because the handlers sleep), susfs_init()
-    # and the umounted-process marking the hiding predicates depend on.
-    # Without that patch the tree would build a kernel that advertises SUSFS
-    # and contains none: no CONFIG_KSU_SUSFS means `obj-$(CONFIG_KSU_SUSFS) +=
-    # susfs.o` never fires, so fs/susfs.c is not compiled at all.
+    # KazeSU delivers SUSFS as a loadable module, not as kernel code: upstream
+    # ships a "SUSFS guard LKM" that ksud loads (susfs load / autoload), and it
+    # skips loading when SUSFS already answers the ABI query so a built-in port
+    # would shadow it. Patching the in-tree port in therefore does not enable
+    # anything -- it only makes the susfs4ksu patch insert KSU call sites into
+    # fs/exec.c, fs/stat.c, fs/read_write.c and security/selinux/* that KazeSU
+    # does not implement under those names, so vmlinux fails to link.
     - name: SUSFS
-      if: contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All'
+      if: >-
+        (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All') &&
+        inputs.root_flavor != 'kazesu'
       uses: ./.github/actions/susfs
       with:
         susfs_commit: ${{ steps.susfs-cm.outputs.commit }}
@@ -347,6 +348,14 @@ jobs:
         os_patch_level: ${{ inputs.os_patch_level }}
         sublevel: ${{ steps.extract.outputs.sublevel }}
         root_flavor: ${{ inputs.root_flavor }}
+
+    - name: SUSFS is a loadable module on KazeSU
+      if: >-
+        (contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All') &&
+        inputs.root_flavor == 'kazesu'
+      shell: bash
+      run: |
+        echo "::notice title=SUSFS via LKM on KazeSU::KazeSU ships SUSFS as a loadable module (susfs guard LKM) loaded by ksud; this kernel is built without the in-tree port, which is the upstream-supported configuration."
 
     - name: Fix selinux_hide pointer-bool-conversion on 6.6+ (ALL branches)
       shell: bash
@@ -785,10 +794,14 @@ jobs:
         else
           NOMOUNT_SHA="N/A"
         fi
-        # SUSFS commit actually applied to this build.
+        # SUSFS commit actually applied to this build. KazeSU takes SUSFS from a
+        # loadable module instead, so nothing is applied and the rows must not
+        # claim otherwise.
         SUSFS_ENABLED="false"
-        if [ "${{ contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All' }}" = "true" ]; then
+        if [ "${{ contains(inputs.feature_set, 'SUSFS') || inputs.feature_set == 'All' }}" = "true" ] && [ "${{ inputs.root_flavor }}" != "kazesu" ]; then
           SUSFS_ENABLED="true"
+        fi
+        if [ "$SUSFS_ENABLED" = "true" ]; then
           SUSFS_SHA="${SUSFS_COMMIT:-${{ inputs.susfs_commit }}}"
         else
           SUSFS_SHA="N/A"
@@ -826,8 +839,14 @@ jobs:
           echo "| **Root Manager** | ${ROOT_MANAGER} |"
           echo "| **Root Version** | ${ROOT_VERSION} |"
           echo "| **Root Commit** | ${ROOT_SHA} |"
-          echo "| **SUSFS Version** | ${SUSFS_VER} |"
-          echo "| **SUSFS Commit** | ${SUSFS_SHA} |"
+          if [ "$SUSFS_ENABLED" = "true" ]; then
+            echo "| **SUSFS Version** | ${SUSFS_VER} |"
+            echo "| **SUSFS Commit** | ${SUSFS_SHA} |"
+          elif [ "${{ inputs.root_flavor }}" = "kazesu" ]; then
+            echo "| **SUSFS** | loadable module (loaded by ksud) |"
+          else
+            echo "| **SUSFS** | not enabled for this build |"
+          fi
           if [ "$NOMOUNT_ENABLED" = "true" ]; then
             echo "| **NoMount Commit** | ${NOMOUNT_SHA} |"
           else
