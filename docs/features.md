@@ -54,6 +54,9 @@ Requesting KPM with any other flavor (including `All`) is not an error: the buil
 > [!IMPORTANT]
 > **KazeSU** builds skip the in-tree NoMount integration. KazeSU vendors NoMount as an out-of-tree LKM and its `ksud` loads the driver itself, so the in-tree hooks would give the device a second driver for the same protocol. The build summary reports `NoMount: built-in (ksud)`.
 
+> [!IMPORTANT]
+> **KazeSU** also takes SUSFS as a loadable module, not as kernel code. Upstream builds `susfs_guard_lkm.ko` per KMI, embeds the image into `ksud`, and loads it at boot (`susfs autoload`) or on demand (`ksud susfs load`); it deliberately skips loading when SUSFS already answers the ABI query, so a built-in port would only shadow it. The kernel is therefore built **without** the in-tree SUSFS patches — forcing them in makes the susfs4ksu patch reference KSU entry points KazeSU does not implement (`ksu_handle_execveat`, `ksu_handle_vfs_fstat`, `ksu_selinux_hide_running`, …) and `vmlinux` stops linking. The build summary reports `SUSFS: loadable module (loaded by ksud)`.
+
 <details>
 <summary>Which one should I use?</summary>
 
