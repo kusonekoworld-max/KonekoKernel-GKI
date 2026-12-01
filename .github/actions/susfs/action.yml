@@ -53,6 +53,29 @@ runs:
         echo "Applying SUSFS enable patch to KernelSU (tiann) checkout (kernel/KernelSU/kernel)"
         patch -p1 < "$PATCH"
 
+    - name: Enable SUSFS for KazeSU
+      # KazeSU ships no kernel-side SUSFS of its own: kernel/Kconfig has no
+      # CONFIG_KSU_SUSFS, so fs/susfs.c (added by the patches below) never
+      # compiled and every #ifdef CONFIG_KSU_SUSFS in fs/* was dead code.
+      # This patch adds the Kconfig menu, the SUSFS_MAGIC branch in the reboot
+      # kprobe (deferred through task_work, because the handlers sleep), the
+      # susfs_init() call, and the process marking the hiding predicates read.
+      # The upstream susfs4ksu patch cannot be used here: it is written for
+      # KernelSU-Next and deletes KazeSU's dual hook-mode objects.
+      if: inputs.root_flavor == 'kazesu'
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/KazeSU
+      run: |
+        set -euo pipefail
+        PATCH="${{ github.workspace }}/.github/patches/kazesu/10_enable_susfs_for_ksu-kazesu.patch"
+        if [ ! -f "$PATCH" ]; then
+          echo "Missing KazeSU SUSFS enable patch at $PATCH" >&2
+          exit 1
+        fi
+        echo "Applying SUSFS enable patch to KazeSU checkout (kernel/KazeSU/kernel)"
+        # --forward keeps re-runs idempotent; -N refuses to apply reversed hunks.
+        patch -p1 --forward --batch < "$PATCH"
+
     - name: Enable SUSFS Kernel Configs
       uses: ./.github/actions/susfs-config
 

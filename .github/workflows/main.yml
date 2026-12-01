@@ -1738,11 +1738,9 @@ jobs:
           root = env("ROOT_FLAVOR","All")
           if root.startswith("All"): root = "All"
           feats=[]
-          # KazeSU has no kernel-side SUSFS (no CONFIG_KSU_SUSFS, stub extension,
-          # no CMD_SUSFS handler), and the build skips the patches for it, so the
-          # notes must not list SUSFS as a delivered feature there.
-          if env("USE_SUSFS","true")=="true":
-              feats.append("SUSFS (n/a on KazeSU)" if root=="KazeSU" else "SUSFS")
+          # KazeSU has no upstream kernel-side SUSFS; the harness supplies it via
+          # .github/patches/kazesu, so SUSFS is a real feature there too.
+          if env("USE_SUSFS","true")=="true": feats.append("SUSFS")
           # KazeSU carries NoMount as an out-of-tree LKM loaded by ksud instead of
           # the in-tree hooks this repo applies, so say so rather than implying a
           # commit-pinned integration.
