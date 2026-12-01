@@ -1,0 +1,5 @@
+# Patch files must keep LF endings: they are applied on Linux runners with
+# `patch -p1`, and CRLF context lines never match. This matters on Windows
+# checkouts, where core.autocrlf rewrites text files on the way out.
+*.patch text eol=lf
+*.diff  text eol=lf
