@@ -1,4 +1,5 @@
 name: 'Save Cache'
+description: 'Archive ccache and upload it to the release-based cache, splitting if needed'
 
 inputs:
   cache_path:

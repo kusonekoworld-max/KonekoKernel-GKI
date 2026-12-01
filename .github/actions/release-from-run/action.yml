@@ -1,6 +1,19 @@
 name: 'Release From Existing Run'
 description: 'Build a release from the artifacts of a previous Build Kernels run, without rebuilding'
 
+# Declared explicitly: without an `inputs:` block, composite actions do not
+# receive anything from the caller's `with:`. Both values below were being
+# read via inputs.* while never being declared, so source_run_id arrived
+# empty and the run-id validation in the first step always failed.
+inputs:
+  source_run_id:
+    description: 'Numeric ID of the completed Build Kernels run to publish from'
+    required: true
+  release_type:
+    description: 'Pre-Release marks the created release as a prerelease; Release publishes it as latest'
+    required: false
+    default: 'Pre-Release'
+
 runs:
   using: "composite"
   steps:

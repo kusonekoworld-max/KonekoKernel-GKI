@@ -1,4 +1,5 @@
 name: 'Restore Cache'
+description: 'Download a split ccache archive from the release-based cache and unpack it'
 
 inputs:
   cache_path:

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import pathlib
+import re
 import sys
 
 import yaml
@@ -143,6 +144,51 @@ def check_action(path):
                 f"(template fails to load at runtime without it)"
             )
 
+    errors.extend(check_declared_inputs(path, data, steps))
+    return errors
+
+
+INPUT_REF = re.compile(r"inputs\.([A-Za-z_][A-Za-z0-9_-]*)")
+
+
+def check_declared_inputs(path, data, steps):
+    """Every inputs.X a step reads must exist in the action's `inputs:` block.
+
+    Composite actions receive nothing from the caller's `with:` unless the
+    input is declared. When it is not, inputs.X resolves to an empty string and
+    the action silently runs with no configuration. release-from-run shipped
+    like that: it read inputs.source_run_id and inputs.release_type with no
+    `inputs:` block at all, so the run-id validation always failed.
+    """
+    errors = []
+    declared = data.get("inputs")
+    declared = set(declared) if isinstance(declared, dict) else set()
+
+    referenced = set()
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        for key in ("run", "with", "env", "if"):
+            value = step.get(key)
+            if isinstance(value, dict):
+                value = "\n".join(str(v) for v in value.values())
+            if isinstance(value, str):
+                referenced.update(INPUT_REF.findall(value))
+        with_block = step.get("with")
+        if isinstance(with_block, dict):
+            for item in with_block.values():
+                if isinstance(item, str):
+                    referenced.update(INPUT_REF.findall(item))
+
+    for name in sorted(referenced - declared):
+        errors.append(
+            f"reads inputs.{name} but never declares it in 'inputs:' "
+            f"(composite actions receive nothing from the caller otherwise)"
+        )
+
+    # Unused declarations are only a warning: most of them are deliberate
+    # forward-compatibility (callers pass version/kernel_version uniformly) and
+    # failing on them would make this check too noisy to be useful.
     return errors
 
 

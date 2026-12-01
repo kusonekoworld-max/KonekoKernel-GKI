@@ -427,7 +427,7 @@ jobs:
         version: ${{ inputs.version }}
         kernel_version: ${{ inputs.kernel_version }}
 
-    - name: Enable zram + zstd + writeback
+    - name: Enable zram + zstd
       if: contains(inputs.feature_set, 'zram+zstd')
       uses: ./.github/actions/zram-zstd
       with:

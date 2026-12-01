@@ -153,7 +153,7 @@ static char iosched_path[64];
 static char default_iosched[32];
 static char target_iosched[32];
 static bool iosched_available;
-static bool iosched_restricted;
+static bool iosched_switched;
 
 static struct file *zone_f[MOMX_MAX_ZONES];
 static int zone_id[MOMX_MAX_ZONES];
@@ -387,11 +387,11 @@ static void momx_iosched_detect(void)
 		start = strchr(buf, '[');
 		end = strchr(buf, ']');
 		if (!start || !end || end <= start)
-			break;
+			continue;
 
 		len = end - start - 1;
 		if (!len || len >= sizeof(default_iosched))
-			break;
+			continue;
 
 		memcpy(default_iosched, start + 1, len);
 		default_iosched[len] = '\0';
@@ -422,9 +422,9 @@ static void momx_iosched_detect(void)
 	pr_warn("I/O sched: no compatible node\n");
 }
 
-static void momx_iosched_restrict(void)
+static void momx_iosched_switch(void)
 {
-	if (!iosched_available || iosched_restricted)
+	if (!iosched_available || iosched_switched)
 		return;
 	/*
 	 * Never downgrade to "none" here: that is the stock mq passthrough and
@@ -434,17 +434,17 @@ static void momx_iosched_restrict(void)
 	if (strcmp(target_iosched, "none") == 0)
 		return;
 	if (!momx_write_file(iosched_path, target_iosched)) {
-		iosched_restricted = true;
+		iosched_switched = true;
 		pr_info("I/O sched -> %s\n", target_iosched);
 	}
 }
 
 static void momx_iosched_restore(void)
 {
-	if (!iosched_available || !iosched_restricted)
+	if (!iosched_available || !iosched_switched)
 		return;
 	if (!momx_write_file(iosched_path, default_iosched)) {
-		iosched_restricted = false;
+		iosched_switched = false;
 		pr_info("I/O sched restored -> %s\n", default_iosched);
 	}
 }
@@ -541,7 +541,7 @@ static void momx_on_screen_off(void)
 
 	momx_set_cap(momx_offscreen_cap(charging));
 	momx_cpuset_restrict();
-	momx_iosched_restrict();
+	momx_iosched_switch();
 
 	if (thermal_hold_active)
 		pr_info("Thermal hold armed (%d >= %d mC)\n", temp,

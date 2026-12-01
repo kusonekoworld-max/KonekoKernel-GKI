@@ -1,5 +1,5 @@
-name: 'Enable zram + zstd + writeback'
-description: 'Enable zram with the zstd compressor and writeback for memory pressure relief'
+name: 'Enable zram + zstd'
+description: 'Enable zram with the zstd compressor. Writeback is deliberately not enabled.'
 
 inputs:
   version:
@@ -12,7 +12,7 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Enable zram + zstd + writeback Kernel Configs
+    - name: Enable zram + zstd Kernel Configs
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
@@ -28,9 +28,8 @@ runs:
           # eMMC/UFS that means random writes of unknown size, forever, in the
           # background -- the single biggest source of flash wear in this repo.
           # zram without writeback simply drops what it cannot compress, which
-          # is the correct behaviour for a memory layer. Enable it only with
-          # "use_zram_writeback" if you have measured the write amplification
-          # on your own device.
+          # is the correct behaviour for a memory layer. There is no toggle for
+          # it on purpose: the build-kernel step fails if this symbol comes back.
 
           # zstd compressor support (ZRAM_DEF_COMP_ZSTD depends on CRYPTO_ZSTD)
           CONFIG_CRYPTO_ZSTD=y
