@@ -97,7 +97,7 @@ on:
         type: boolean
         default: true
       use_kpm:
-        description: "KPM (Kernel Patch Module) — only KazeSU and SukiSU-Ultra ship CONFIG_KPM; other flavors ignore it"
+        description: "KPM — not supported: KazeSU/SukiSU-Ultra KPM is a KernelPatch bridge and these kernels carry no KernelPatch. Kept for compatibility, emits a warning and builds without it."
         type: boolean
         default: false
       use_bbg:
@@ -665,7 +665,12 @@ jobs:
           FEATURES=""
           [ "$F_SUSFS" = "true" ] && FEATURES="${FEATURES}SUSFS+"
           [ "$F_NOMOUNT" = "true" ] && FEATURES="${FEATURES}NoMount+"
-          [ "$F_KPM" = "true" ] && FEATURES="${FEATURES}KPM+"
+          # KPM is never added to the feature set: on kazesu/sukisu-ultra it is a
+          # KernelPatch bridge and this kernel carries no KernelPatch, so the flag
+          # would only advertise a feature that answers -EOPNOTSUPP.
+          if [ "$F_KPM" = "true" ]; then
+            echo "::warning title=KPM not supported::KazeSU/SukiSU-Ultra KPM is a KernelPatch bridge (SUKISU_KPM_SUPERCALL_MAGIC -> SUKISU_KPM_ABI_VERSION). This kernel has no KernelPatch, so KPM is not built in."
+          fi
           [ "$F_BBG" = "true" ] && FEATURES="${FEATURES}BBG+"
           [ "$F_NET" = "true" ] && FEATURES="${FEATURES}NET+"
           [ "$F_DS" = "true" ] && FEATURES="${FEATURES}DS+"

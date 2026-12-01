@@ -221,33 +221,12 @@ jobs:
         flavor: ${{ inputs.root_flavor }}
         commit: ${{ inputs.root_commit }}
 
-    # KPM (Kernel Patch Module) is a root-implementation feature, not a kernel
-    # one: only trees that define `config KPM` in kernel/Kconfig can build it.
-    # As of now that is kazesu (kernel/Kconfig:102) and sukisu-ultra
-    # (kernel/Kconfig:28); tiann/KernelSU, KernelSU-Next, ReSukiSU and KowSU
-    # ship an identical Kconfig without the symbol.
-    - name: Enable KPM
-      if: >-
-        contains(inputs.feature_set, 'KPM') &&
-        (inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
-      uses: ./.github/actions/set-kernel-config
-      with:
-        config_list: |
-          CONFIG_KPM=y
-          CONFIG_KALLSYMS=y
-          CONFIG_KALLSYMS_ALL=y
-
-    # 'All' expands to next/kernelsu/resukisu, none of which have KPM. Failing
-    # here would break the default matrix, so this is a loud no-op instead; the
-    # build-kernel .config check is the backstop for flavors that do claim KPM.
-    - name: Skip KPM for flavors without CONFIG_KPM
-      if: >-
-        contains(inputs.feature_set, 'KPM') &&
-        !(inputs.root_flavor == 'kazesu' || inputs.root_flavor == 'sukisu-ultra')
-      shell: bash
-      run: |
-        echo "WARNING: KPM requested, but root_flavor='${{ inputs.root_flavor }}' does not define CONFIG_KPM." >&2
-        echo "WARNING: this build will ship without KPM. Supported flavors: kazesu, sukisu-ultra." >&2
+    # KPM is deliberately not built. kazesu and sukisu-ultra are the only trees
+    # that define `config KPM`, but their kernel/extension/kpm/kpm.c is a
+    # KernelPatch bridge: it probes __arm64_sys_truncate with
+    # SUKISU_KPM_SUPERCALL_MAGIC and expects KernelPatch to answer with
+    # SUKISU_KPM_ABI_VERSION. A stock GKI tree has no KernelPatch, so the probe
+    # fails and every KPM ioctl returns -EOPNOTSUPP.
 
     - name: Mark No Root build metadata
       if: inputs.root_flavor == 'none'
@@ -754,15 +733,11 @@ jobs:
           fi
         fi
 
-        # KPM only exists on trees that define `config KPM`; build-kernel fails
-        # the job when CONFIG_KPM=y is missing from the generated .config, so
-        # this flag just keeps the summary honest.
+        # KPM is never enabled: on kazesu/sukisu-ultra it is a KernelPatch
+        # bridge, and this kernel carries no KernelPatch, so the feature would
+        # only return -EOPNOTSUPP. Keep the flag false and let the summary say
+        # why instead of implying support.
         KPM_ENABLED="false"
-        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
-          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
-            KPM_ENABLED="true"
-          fi
-        fi
         echo "KPM_ENABLED=${KPM_ENABLED}" >> "$GITHUB_ENV"
         echo "NOMOUNT_MODE=${NOMOUNT_MODE}" >> "$GITHUB_ENV"
 
@@ -857,7 +832,11 @@ jobs:
           else
             echo "| **NoMount** | ${NOMOUNT_MODE} |"
           fi
-          echo "| **KPM** | $([ "${KPM_ENABLED}" = "true" ] && echo enabled || echo disabled) |"
+          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
+            echo "| **KPM** | not supported — KPM here is a KernelPatch bridge and this kernel carries no KernelPatch |"
+          else
+            echo "| **KPM** | not available for this flavor |"
+          fi
           echo "| **Feature Set** | ${{ inputs.feature_set }} |"
           echo "| **Variant** | ${{ inputs.variant }} |"
           echo "| **Page Size** | ${{ inputs.page_size }} |"
@@ -900,12 +879,9 @@ jobs:
           fi
         fi
 
+        # Never enabled: KPM here is a KernelPatch bridge and this kernel has no
+        # KernelPatch, so the feature would only return -EOPNOTSUPP.
         KPM_ENABLED="false"
-        if [ "${{ contains(inputs.feature_set, 'KPM') }}" = "true" ]; then
-          if [ "${{ inputs.root_flavor }}" = "kazesu" ] || [ "${{ inputs.root_flavor }}" = "sukisu-ultra" ]; then
-            KPM_ENABLED="true"
-          fi
-        fi
 
         if [ "$NOMOUNT_ENABLED" = "true" ]; then
           METHOD="GKI source build with SHA-pinned root implementation, SUSFS, and NoMount"

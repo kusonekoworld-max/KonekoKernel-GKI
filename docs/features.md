@@ -21,13 +21,12 @@ Kernel-based su and root access management for Android.
 
 Loadable kernel modules for root implementations built on [KernelPatch](https://github.com/bmax121/KernelPatch).
 
-| Item | Value |
-|------|-------|
-| Config | `CONFIG_KPM=y` (+ `CONFIG_KALLSYMS=y`, `CONFIG_KALLSYMS_ALL=y`) |
-| Toggle | `use_kpm` on a manual dispatch — off by default and off for nightlies, because KPM may affect stability |
-| Supported flavors | `KazeSU`, `SukiSU-Ultra` — the only trees that define `config KPM` in `kernel/Kconfig` |
+> [!WARNING]
+> **KPM is not supported by these builds.** `KazeSU` and `SukiSU-Ultra` are the only trees that define `config KPM`, but their `kernel/extension/kpm/kpm.c` is a **KernelPatch bridge**, not an implementation: it resolves `__arm64_sys_truncate`, calls it with `SUKISU_KPM_SUPERCALL_MAGIC`, and expects KernelPatch to answer with `SUKISU_KPM_ABI_VERSION`. The file says so itself — *"Both built-in and LKM modes use the same KernelPatch kernel-only bridge"*. A stock GKI tree carries no KernelPatch, so the probe fails and every KPM ioctl returns `-EOPNOTSUPP`.
 
-Requesting KPM with any other flavor (including `All`) is not an error: the build logs a warning and ships without KPM. If a flavor claims KPM, the build fails unless `CONFIG_KPM=y` is present in the generated `.config` — kconfig drops unknown symbols silently, so this check is the only thing standing between a typo and a green build with no KPM in it.
+Setting `CONFIG_KPM=y` on such a tree only compiles a bridge with nothing to talk to, so the harness no longer does it. `use_kpm` is still accepted so existing dispatch commands keep working: it emits a warning and the build ships without KPM. The summary reports `KPM: not supported — KPM here is a KernelPatch bridge and this kernel carries no KernelPatch`.
+
+Real KPM needs a kernel built with KernelPatch, which is a separate project and out of scope here.
 
 ---
 
