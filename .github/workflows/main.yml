@@ -289,8 +289,26 @@ jobs:
             fi
           }
 
-          # NoMount (pinned in verified mode, else dev tip)
-          emit nomount_commit "$(pick "$PIN_NOMOUNT" https://github.com/maxsteeel/nomount.git refs/heads/dev)"
+          # NoMount (pinned in verified mode, else dev tip).
+          #
+          # Upstream rewrote userspace/src/nm.c for libc (malloc/realloc,
+          # opendir, stat, errno) while this repository still packages the
+          # module with a freestanding `zig cc -nostdlib -ffreestanding`
+          # recipe, so a dev tip past that rewrite cannot be compiled at all
+          # ("fatal error: 'unistd.h' file not found"). Instead of failing the
+          # whole matrix, fall back to the audited pin -- which is also what
+          # the kernel-side integration is verified against, so driver and
+          # userspace stay on the same protocol version.
+          NOMOUNT_COMMIT="$(pick "$PIN_NOMOUNT" https://github.com/maxsteeel/nomount.git refs/heads/dev)"
+          if [ "$NOMOUNT_COMMIT" != "$PIN_NOMOUNT" ]; then
+            if retry curl -fsSL --max-time 20 \
+                "https://raw.githubusercontent.com/maxsteeel/nomount/${NOMOUNT_COMMIT}/userspace/src/nm.c" \
+                2>/dev/null | grep -q '<unistd.h>'; then
+              echo "NoMount: dev tip ${NOMOUNT_COMMIT} is the libc rewrite and cannot be packaged with the freestanding recipe; falling back to pinned ${PIN_NOMOUNT}" >&2
+              NOMOUNT_COMMIT="$PIN_NOMOUNT"
+            fi
+          fi
+          emit nomount_commit "$NOMOUNT_COMMIT"
 
           # KernelSU-Next manager - always built from the official repo's dev branch.
           # pershoot's fork is used only for the kernel SUSFS integration (root_commit below),

@@ -48,6 +48,16 @@ runs:
         fi
 
         mkdir -p "$source_dir/bin"
+        # The recipe below is freestanding (-nostdlib -ffreestanding) and only
+        # builds the pre-rewrite nm.c. Upstream dev switched to libc
+        # (malloc/realloc/opendir/stat), which fails here as
+        # "'unistd.h' file not found" -- say so instead of leaving that.
+        if grep -q '<unistd.h>' "$source_dir/userspace/src/nm.c"; then
+          echo "ERROR: NoMount userspace at $actual_commit is the libc rewrite." >&2
+          echo "This action packages the freestanding implementation (v2.2.0 / bf1847f)." >&2
+          echo "Pin an older commit, or link libc (zig cc -target <arch>-linux-musl -static)." >&2
+          exit 1
+        fi
         (
           cd "$source_dir/userspace/src"
           zig cc -target aarch64-linux -Oz -mcmodel=tiny -static -nostdlib \
