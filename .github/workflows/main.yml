@@ -301,16 +301,17 @@ jobs:
           # userspace stay on the same protocol version.
           NOMOUNT_COMMIT="$(pick "$PIN_NOMOUNT" https://github.com/maxsteeel/nomount.git refs/heads/dev)"
           if [ "$NOMOUNT_COMMIT" != "$PIN_NOMOUNT" ]; then
-            # The libc marker sits in the header (nm.h line 4), not in nm.c, so
-            # probe both instead of assuming where upstream put it.
+            # Do NOT pipe into `grep -q` here: it exits on the first match,
+            # closes the pipe, curl dies with SIGPIPE (exit 23) and `pipefail`
+            # makes the whole condition false even though the text matched.
             NOMOUNT_SRC_LIBC="false"
             for src in userspace/src/nm.h userspace/src/nm.c; do
-              if retry curl -fsSL --max-time 20 \
+              NOMOUNT_SRC_BODY="$(retry curl -fsSL --max-time 20 \
                   "https://raw.githubusercontent.com/maxsteeel/nomount/${NOMOUNT_COMMIT}/${src}" \
-                  2>/dev/null | grep -q '<unistd.h>'; then
-                NOMOUNT_SRC_LIBC="true"
-                break
-              fi
+                  2>/dev/null || true)"
+              case "$NOMOUNT_SRC_BODY" in
+                *'<unistd.h>'*) NOMOUNT_SRC_LIBC="true"; break ;;
+              esac
             done
             if [ "$NOMOUNT_SRC_LIBC" = "true" ]; then
               echo "NoMount: dev tip ${NOMOUNT_COMMIT} is the libc rewrite and cannot be packaged with the freestanding recipe; falling back to pinned ${PIN_NOMOUNT}" >&2
