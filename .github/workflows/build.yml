@@ -846,7 +846,9 @@ jobs:
             echo "| **SUSFS Version** | ${SUSFS_VER} |"
             echo "| **SUSFS Commit** | ${SUSFS_SHA} |"
           elif [ "${{ inputs.root_flavor }}" = "kazesu" ]; then
-            echo "| **SUSFS** | loadable module (loaded by ksud) |"
+            # Do not imply SUSFS is present: the kernel has no in-tree port and
+            # the module only exists once a KazeSU release ships it.
+            echo "| **SUSFS** | not built in — KazeSU provides it as an LKM |"
           else
             echo "| **SUSFS** | not enabled for this build |"
           fi

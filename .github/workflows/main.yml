@@ -1769,11 +1769,12 @@ jobs:
           root = env("ROOT_FLAVOR","All")
           if root.startswith("All"): root = "All"
           feats=[]
-          # KazeSU takes SUSFS from a loadable module, so the kernel carries no
-          # in-tree port; the notes say "SUSFS (LKM)" there instead of claiming
-          # a commit-pinned integration.
-          if env("USE_SUSFS","true")=="true":
-              feats.append("SUSFS (LKM)" if root=="KazeSU" else "SUSFS")
+          # KazeSU takes SUSFS from a loadable module shipped by the manager, so
+          # this kernel does not deliver it; listing it as a feature would
+          # promise something the image does not contain. The build summary
+          # spells out where SUSFS comes from instead.
+          if env("USE_SUSFS","true")=="true" and root!="KazeSU":
+              feats.append("SUSFS")
           # KazeSU carries NoMount as an out-of-tree LKM loaded by ksud instead of
           # the in-tree hooks this repo applies, so say so rather than implying a
           # commit-pinned integration.
