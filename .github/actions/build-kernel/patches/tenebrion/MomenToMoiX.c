@@ -73,7 +73,21 @@ MODULE_PARM_DESC(doze_active_freq_bias_percent, "Screen-off freq cap on battery 
 #define CPUSET_SYSBG_PATH    "/dev/cpuset/system-background/cpus"
 #define CPUSET_BG_PATH       "/dev/cpuset/background/cpus"
 
-#define IOSCHED_TARGET       "none"
+/*
+ * I/O scheduler used while the screen is off.
+ *
+ * This used to be "none". Switching a phone's UFS/eMMC queue to none removes
+ * all request sorting/merging, so every small background write (Android does
+ * plenty of them while idle) becomes its own scatter-gather round trip. That
+ * raises write amplification on flash -- the exact resource this whole kernel
+ * is supposed to be gentle with -- and it also fights the BFQ/Kyber schedulers
+ * the build enables elsewhere.
+ *
+ * The target is resolved at runtime from what the block layer actually
+ * advertises; if only "none" is available we change nothing at all.
+ */
+#define IOSCHED_PREFERRED    "bfq"
+#define IOSCHED_FALLBACK     "mq-deadline"
 
 #define MOMX_MAX_ZONES       64
 #define MOMX_TEMP_MIN_MC     (-40000)
@@ -137,6 +151,7 @@ static bool power_status_available;
 
 static char iosched_path[64];
 static char default_iosched[32];
+static char target_iosched[32];
 static bool iosched_available;
 static bool iosched_restricted;
 
@@ -361,6 +376,10 @@ static void momx_iosched_detect(void)
 	size_t len;
 	int i;
 
+	/*
+	 * Anything that merges/sorts requests is better than the mq "none"
+	 * passthrough for flash longevity, so pick the best available floor.
+	 */
 	for (i = 0; iosched_candidates[i]; i++) {
 		if (momx_read_once(iosched_candidates[i], buf, sizeof(buf)) <= 0)
 			continue;
@@ -378,14 +397,26 @@ static void momx_iosched_detect(void)
 		default_iosched[len] = '\0';
 		strscpy(iosched_path, iosched_candidates[i], sizeof(iosched_path));
 
-		if (!strcmp(default_iosched, IOSCHED_TARGET)) {
+		if (strstr(buf, IOSCHED_PREFERRED))
+			strscpy(target_iosched, IOSCHED_PREFERRED,
+				sizeof(target_iosched));
+		else if (strstr(buf, IOSCHED_FALLBACK))
+			strscpy(target_iosched, IOSCHED_FALLBACK,
+				sizeof(target_iosched));
+		else if (strstr(buf, "kyber"))
+			strscpy(target_iosched, "kyber", sizeof(target_iosched));
+		else
+			strscpy(target_iosched, default_iosched,
+				sizeof(target_iosched));
+
+		if (!strcmp(default_iosched, target_iosched)) {
 			pr_info("I/O sched already '%s', nothing to switch\n",
 				default_iosched);
 			return;
 		}
 		iosched_available = true;
-		pr_info("I/O sched node: %s (stock: %s)\n", iosched_path,
-			default_iosched);
+		pr_info("I/O sched node: %s (stock: %s, target: %s)\n",
+			iosched_path, default_iosched, target_iosched);
 		return;
 	}
 	pr_warn("I/O sched: no compatible node\n");
@@ -395,9 +426,16 @@ static void momx_iosched_restrict(void)
 {
 	if (!iosched_available || iosched_restricted)
 		return;
-	if (!momx_write_file(iosched_path, IOSCHED_TARGET)) {
+	/*
+	 * Never downgrade to "none" here: that is the stock mq passthrough and
+	 * it costs flash write amplification. If nothing better is offered,
+	 * leave the scheduler alone rather than making things worse.
+	 */
+	if (strcmp(target_iosched, "none") == 0)
+		return;
+	if (!momx_write_file(iosched_path, target_iosched)) {
 		iosched_restricted = true;
-		pr_info("I/O sched -> %s\n", IOSCHED_TARGET);
+		pr_info("I/O sched -> %s\n", target_iosched);
 	}
 }
 

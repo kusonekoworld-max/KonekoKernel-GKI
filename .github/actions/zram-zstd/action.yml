@@ -21,7 +21,16 @@ runs:
           CONFIG_ZRAM=y
           CONFIG_ZSMALLOC=y
           CONFIG_ZRAM_DEF_COMP_ZSTD=y
-          CONFIG_ZRAM_WRITEBACK=y
+
+          # ZRAM WRITEBACK IS INTENTIONALLY NOT ENABLED HERE.
+          # CONFIG_ZRAM_WRITEBACK lets the kernel evict incompressible pages
+          # from zram out to a real backing device on /data. On phone-grade
+          # eMMC/UFS that means random writes of unknown size, forever, in the
+          # background -- the single biggest source of flash wear in this repo.
+          # zram without writeback simply drops what it cannot compress, which
+          # is the correct behaviour for a memory layer. Enable it only with
+          # "use_zram_writeback" if you have measured the write amplification
+          # on your own device.
 
           # zstd compressor support (ZRAM_DEF_COMP_ZSTD depends on CRYPTO_ZSTD)
           CONFIG_CRYPTO_ZSTD=y

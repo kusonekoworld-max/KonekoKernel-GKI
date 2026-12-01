@@ -1,22 +1,11 @@
 name: 'Setup Misc Configs'
-description: 'Set up kernel configuration fragment with miscellaneous options'
-inputs:
-  version:
-    description: 'Kernel config version (e.g., android14-6.12)'
-    required: true
-  kernel_version:
-    description: 'Kernel version (e.g., 6.1)'
-    required: true
-  android_version:
-    description: 'Android version (e.g., android14)'
-    required: true
-  sublevel:
-    description: 'Sublevel of kernel version (e.g., 1)'
-    required: true
-  variant:
-    description: 'Build variant (Normal, Bypass, Wild, boot-time)'
-    required: true
+description: 'Enable core kernel options that GKI does not set by default'
 
+# No inputs on purpose: this action only patches gki_defconfig with a fixed,
+# version independent set. It used to declare five required inputs (version,
+# kernel_version, android_version, sublevel, variant) that the caller in
+# build.yml never passed and that the run step never read -- a contract that
+# existed only on paper and tripped actionlint.
 runs:
   using: "composite"
   steps:
@@ -24,9 +13,10 @@ runs:
       uses: ./.github/actions/set-kernel-config
       with:
         config_list: |
+          # CONFIG_TMPFS_XATTR / CONFIG_TMPFS_POSIX_ACL used to be listed here
+          # and in README as a feature. Both are already =y in gki_defconfig,
+          # so the lines were a no-op advertising something the kernel always
+          # shipped. Dropped rather than kept as decoration.
           CONFIG_OVERLAY_FS=y
-          CONFIG_TMPFS_XATTR=y
-          CONFIG_TMPFS_POSIX_ACL=y
           CONFIG_KALLSYMS=y
           CONFIG_KALLSYMS_ALL=y
-          

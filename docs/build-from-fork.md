@@ -62,7 +62,7 @@ Recommended settings for a first build:
 
 | Input | Recommended value | Reason |
 |---|---|---|
-| Release Type | `Action` | Runs the build without creating a numbered `rN` release. It still replaces the fork's `nightly` prerelease. |
+| Release Type | `CI` | Runs the build without creating a numbered `rN` release. It still replaces the fork's `nightly` prerelease. |
 | Use cache | `false` for the first build | Avoids creating cache releases while testing the fork. Enable it later to speed up repeat builds. |
 | Kernel Version | `5.15.x-android13` | The only supported family. |
 | OS patch level | One unique date or `lts` | Selects one matrix row. A numeric sublevel can match multiple dates. |
@@ -101,7 +101,7 @@ Android 13 / Linux 5.15.211:
 gh workflow run main.yml \
   -R YOUR_USERNAME/GKI_KernelSU_SUSFS \
   --ref main \
-  -f release_type=Action \
+  -f release_type=CI \
   -f kernel_build_version=5.15.x-android13 \
   -f os_patch_level=2026-09 \
   -f brand_name=MyKernel \
@@ -136,11 +136,12 @@ Even `verified` is not a complete lockfile: the Android kernel branch, KernelSU-
 
 ### Release type
 
-- `Action` builds Actions artifacts and replaces the fork's `nightly` prerelease/tag with a link to that run.
+- `CI` builds Actions artifacts and replaces the fork's `nightly` prerelease/tag with a link to that run.
+- `Nightly` also produces an unsigned test build and replaces the `nightly` tag.
 - `Pre-Release` creates the next numbered `rN` prerelease and uploads the build's release assets.
 - `Release` creates the next numbered `rN` stable release and uploads the build's release assets.
 
-For a first test build, prefer `Action` to avoid creating a numbered release.
+For a first test build, prefer `CI` to avoid creating a numbered release.
 
 ### Build cache
 

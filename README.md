@@ -20,16 +20,27 @@ Generic kernels built on [Google's GKI sources](https://android.googlesource.com
 
 ## Features
 
-- **KernelSU / KernelSU-Next / ReSukiSU / KazeSU** — root implementations
+- **KernelSU / KernelSU-Next / ReSukiSU / SukiSU-Ultra / KowSU / KazeSU** — root implementations
 - **KPM** — Kernel Patch Modules (KazeSU only)
 - **susfs4ksu** — root hiding (incl. Ptrace Leak Fix, Unicode Fix)
 - **NoMount / Mountify** — mount metamodules
 - **Baseband Guard** — partition protection
 - **Networking** — WireGuard, BBR, IPSet, CIFS
-- **TMPFS** — xattr / POSIX ACLs
 - **BPF** — BTF / eBPF / FUSE-BPF
-- **Performance** — incl. NTSync, **BFQ/Kyber I/O schedulers**, **zram+zstd+writeback**, **uclamp+Energy Model**, **f2fs/ext4 metadata perf**, **EROFS**
+- **Performance** — NTSync, BFQ/Kyber I/O schedulers, zram+zstd, uclamp+Energy Model, f2fs/ext4 metadata options, EROFS
 - **DroidSpaces** — container runtime
+
+### What this kernel deliberately does *not* do
+
+Durability and flash wear are not tunables. The following are shipped off or absent on purpose, and a build step fails if they come back:
+
+- **No zram writeback.** Incompressible pages are dropped, not evicted to `/data`. Writeback is the single largest source of background random writes on phone-grade eMMC/UFS.
+- **No widened journal commit window.** `JBD2_DEFAULT_MAX_COMMIT_AGE` stays at the stock 5 s, `DEF_MIN_FSYNC_BLOCKS` stays at 8. The "performance" patches that raised them to 30 s and 20 are not applied.
+- **No MGLRU forced on.** Reclaim uses the stock LRU unless you opt in.
+- **No scheduler downgrade to `none`.** The screen-off engine picks `bfq`, then `mq-deadline`, then `kyber`; it never falls back to the `none` passthrough.
+
+> [!NOTE]
+> `CONFIG_TMPFS_XATTR` / `CONFIG_TMPFS_POSIX_ACL` are not listed as features here: GKI already sets both, so there is nothing this kernel adds.
 
 > [!TIP]
 > Full documentation: [Wiki](https://github.com/WildKernels/GKI_KernelSU_SUSFS/wiki)

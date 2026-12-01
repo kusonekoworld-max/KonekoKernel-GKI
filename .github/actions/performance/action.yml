@@ -18,7 +18,13 @@ runs:
 
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/optimized_mem_operations.patch"
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/file_struct_8bytes_align.patch"
-        patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/reduce_cache_pressure.patch"
+
+        # REMOVED: reduce_cache_pressure.patch
+        # vfs_cache_pressure 100 -> 50 keeps dentries/inodes resident far longer.
+        # On 6-8 GB devices with zram this drives the kernel into OOM reclaim
+        # instead of graceful eviction: swap storms, repeated flash reads, and
+        # UI stalls. Not a filesystem corruption, but an unbounded memory
+        # regression on exactly the devices GKI targets.
 
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/mem_opt_prefetch.patch"
 
@@ -33,7 +39,13 @@ runs:
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/int_sqrt.patch"
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/reduce_gc_thread_sleep_time.patch"
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/add_timeout_wakelocks_globally.patch"
-        patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/f2fs_reduce_congestion.patch"
+
+        # REMOVED: f2fs_reduce_congestion.patch
+        # DEFAULT_IO_TIMEOUT 20ms -> 6ms makes f2fs declare the congestion queue
+        # free much earlier, so writeback is pushed harder under load. Tuning,
+        # not corruption, but it stacks on top of the two fsync/commit patches
+        # removed below.
+
         patch -p1 --forward < "${{ github.workspace }}/kernel_patches/common/reduce_freeze_timeout.patch"
 
         if [ "$(printf '%s\n' "$KERNEL_VERSION" "$MIN_VERSION" | sort -V | head -n1)" = "$KERNEL_VERSION" ]; then
@@ -57,10 +69,16 @@ runs:
         patch -p1 -F3 --forward < "${{ github.workspace }}/kernel_patches/common/avoid_extra_s2idle_wake_attempts.patch"
         echo "Patching disable_cache_hot_buddy.patch"
         patch -p1 -F3 --forward < "${{ github.workspace }}/kernel_patches/common/disable_cache_hot_buddy.patch"
-        echo "Patching f2fs_enlarge_min_fsync_blocks.patch"
-        patch -p1 -F3 --forward < "${{ github.workspace }}/kernel_patches/common/f2fs_enlarge_min_fsync_blocks.patch"
-        echo "Patching increase_ext4_default_commit_age.patch"
-        patch -p1 -F3 --forward < "${{ github.workspace }}/kernel_patches/common/increase_ext4_default_commit_age.patch"
+
+        # REMOVED: f2fs_enlarge_min_fsync_blocks.patch (DEF_MIN_FSYNC_BLOCKS 8 -> 20)
+        # REMOVED: increase_ext4_default_commit_age.patch (JBD2_DEFAULT_MAX_COMMIT_AGE 5s -> 30s)
+        # Both widen the window in which dirty data lives only in RAM. A kernel
+        # panic or a battery pull now loses up to 6x more metadata than stock,
+        # and ext4/f2fs journal recovery has more to replay, which is how you
+        # get a filesystem that needs fsck after a crash. Neither patch has an
+        # upstream justification (the ext4 one is literally self-labelled
+        # "DISTRO TWEAK -- NOT FOR UPSTREAM"). Durability is not a tunable.
+
         echo "Patching increase_sk_mem_packets.patch"
         patch -p1 -F3 --forward < "${{ github.workspace }}/kernel_patches/common/increase_sk_mem_packets.patch"
         echo "Patching reduce_pci_pme_wakeups.patch"

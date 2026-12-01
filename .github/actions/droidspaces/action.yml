@@ -4,18 +4,26 @@ inputs:
   version:
     description: 'Kernel config version (e.g., android15-6.6)'
     required: true
-  android_version:
-    description: 'Android version (e.g., android15)'
-    required: true
   kernel_version:
     description: 'Kernel version (e.g., 6.6)'
     required: true
+  # android_version / os_patch_level / sublevel were declared required but are
+  # never read by any step here -- the version branches below key off
+  # `version` alone. Declared optional so the caller does not have to satisfy
+  # a contract that does not exist, while still allowing callers that pass
+  # them (build.yml does not) to keep working.
+  android_version:
+    description: 'Android version (e.g., android15). Unused; kept for caller compatibility.'
+    required: false
+    default: ''
   os_patch_level:
-    description: 'OS patch level (e.g., 2024-07)'
-    required: true
+    description: 'OS patch level (e.g., 2024-07). Unused; kept for caller compatibility.'
+    required: false
+    default: ''
   sublevel:
-    description: 'Kernel sublevel'
-    required: true
+    description: 'Kernel sublevel. Unused; kept for caller compatibility.'
+    required: false
+    default: ''
   droidspaces_commit:
     description: 'Pinned Droidspaces-OSS commit (empty = main tip)'
     required: false
