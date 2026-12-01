@@ -17,9 +17,10 @@ runs:
       with:
         config_list: |
           # EROFS - read-only filesystem (system/vendor).
-          # Compression is left to the GKI defconfig; the old
-          # CONFIG_EROFS_FS_COMPRESSION* symbols do not exist in 5.15.
+          # 5.15 uses CONFIG_EROFS_FS_ZIP for fixed-output compression; the
+          # CONFIG_EROFS_FS_COMPRESSION* symbols only exist in newer kernels.
           CONFIG_EROFS_FS=y
+          CONFIG_EROFS_FS_ZIP=y
           CONFIG_EROFS_FS_XATTR=y
           CONFIG_EROFS_FS_POSIX_ACL=y
           CONFIG_EROFS_FS_SECURITY=y

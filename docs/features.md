@@ -84,10 +84,10 @@ Kernel-based su and root access management for Android.
 | NTSync | High-performance synchronization primitives compatible with Windows NT kernel API. | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common/ntsync) |
 | Performance Tuning | Kernel configuration and tuning options (memcmp, cache, wakeup, f2fs, ext4, skb) | [WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches/tree/main/common) |
 | I/O Schedulers (BFQ + Kyber) | BFQ for UFS/eMMC responsiveness, Kyber for low-latency storage. Both compiled; the default is selected at runtime (5.15 has no default-scheduler Kconfig). | `CONFIG_IOSCHED_BFQ` / `CONFIG_BFQ_GROUP_IOSCHED` / `CONFIG_MQ_IOSCHED_KYBER` |
-| zram + zstd + writeback | zram with the zstd compressor and cold-page writeback. zswap is intentionally not used: on Android it would compress on top of zram. | `CONFIG_ZRAM` / `CONFIG_ZRAM_DEF_COMP_ZSTD` / `CONFIG_ZRAM_WRITEBACK` / `CONFIG_CRYPTO_ZSTD` |
+| zram + zstd + writeback | zram with the zstd compressor and cold-page writeback. zswap is intentionally not used: on Android it would compress on top of zram. Writeback becomes active only when a backing block device is configured in userspace (`/sys/block/zramX/backing_dev`); otherwise it is a no-op. | `CONFIG_ZRAM` / `CONFIG_ZRAM_DEF_COMP_ZSTD` / `CONFIG_ZRAM_WRITEBACK` / `CONFIG_CRYPTO_ZSTD` |
 | uclamp + Energy Model + Sched MC | Utilization clamping for per-task hints, energy-aware scheduling, topology awareness. | `CONFIG_UCLAMP_TASK` / `CONFIG_ENERGY_MODEL` / `CONFIG_SCHED_MC` / `CONFIG_CPU_FREQ_GOV_SCHEDUTIL` |
 | f2fs/ext4 Metadata Perf | f2fs inline xattr/dentry and ext4 metadata options. `fast_commit` is a mount option, not a Kconfig symbol. | `CONFIG_F2FS_FS_XATTR` / `CONFIG_F2FS_FS_POSIX_ACL` / `CONFIG_EXT4_FS_POSIX_ACL` / `CONFIG_EXT4_FS_SECURITY` |
-| EROFS | Read-only filesystem for system/vendor partitions. Compression is left to the GKI defconfig; the 5.15 `CONFIG_EROFS_FS_COMPRESSION*` symbols do not exist. | `CONFIG_EROFS_FS` / `CONFIG_EROFS_FS_XATTR` / `CONFIG_EROFS_FS_POSIX_ACL` / `CONFIG_EROFS_FS_SECURITY` |
+| EROFS | Read-only filesystem for system/vendor partitions with fixed-output compression. 5.15 uses `CONFIG_EROFS_FS_ZIP`; the `CONFIG_EROFS_FS_COMPRESSION*` symbols only exist in newer kernels. | `CONFIG_EROFS_FS` / `CONFIG_EROFS_FS_ZIP` / `CONFIG_EROFS_FS_XATTR` / `CONFIG_EROFS_FS_POSIX_ACL` / `CONFIG_EROFS_FS_SECURITY` |
 
 ---
 
