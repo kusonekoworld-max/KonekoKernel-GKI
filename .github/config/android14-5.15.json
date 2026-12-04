@@ -2,8 +2,28 @@
   "version": "android14-5.15",
   "include": [
     {
+      "sublevel": "185",
+      "date": "2025-07"
+    },
+    {
+      "sublevel": "192",
+      "date": "2025-10"
+    },
+    {
+      "sublevel": "196",
+      "date": "2026-01"
+    },
+    {
+      "sublevel": "202",
+      "date": "2026-04"
+    },
+    {
       "sublevel": "208",
       "date": "2026-07"
+    },
+    {
+      "sublevel": "216",
+      "date": "2026-10"
     }
   ]
 }
